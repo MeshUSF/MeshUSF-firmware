@@ -16,6 +16,7 @@ MeshUSF primarily targets:
 
 -  **Heltec Mesh Node T114** — nRF52840
 - **Heltec WiFi LoRa 32 V3** — ESP32-S3
+- **Heltec WiFi LoRa 32 V4** — ESP32-S3
 
 Other hardware configurations inherited from MeshCore remain available.
 
