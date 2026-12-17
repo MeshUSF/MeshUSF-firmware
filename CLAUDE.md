@@ -17,7 +17,7 @@ Do not start work until you have read both.
 - Stock envs: `Heltec_v3_companion_radio_ble` and `Heltec_t114_companion_radio_ble`. Build them too after any hook change: their RAM and flash must match the stock baseline exactly.
 - New code goes under `examples/companion_radio/meshusf/`. Hooks into existing files are minimal and marked `// MESHUSF` (`grep -rn "MESHUSF" examples src` lists them).
 - Everything MeshUSF is behind `MESHUSF_UI`. With it off, firmware is exactly stock.
-- Bench console: on the USB serial port at 115200, type `musf help`.
+- Bench console: on the USB serial port at 115200, type `musf help`. Opening the V3's port from a Mac restarts the board and empties the RAM store, so connect first, then send test messages.
 - No protocol, packet, routing or BLE companion protocol changes. Fixed-size memory only; no blocking delays in the loop.
 - After every build, report RAM and flash for both envs against the previous build. Baselines are in ARCHITECTURE.md.
 - Commit at the end of each phase and stop for a hardware test.

@@ -167,6 +167,7 @@ Known limits:
 
 - Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
 - Channel sender split: a sender name that itself contains `": "` is split at the first one.
+- Opening the V3's USB serial port from macOS restarts the ESP32-S3 (seen as `rst:0x1 (POWERON)`), which empties the RAM store, even with DTR and RTS held off. For bench tests, connect first and keep the port open, then send messages and run `musf dump`.
 
 ## 15. Open questions (do not guess, ask)
 
