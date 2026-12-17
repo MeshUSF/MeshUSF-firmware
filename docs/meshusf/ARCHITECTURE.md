@@ -136,7 +136,39 @@ All received messages go through `MyMesh` and then to **one** listener.
 
 Hardware check, 2026-12-17: stock V3 firmware flashed; the phone app pairs and the stock screen works. The T114 was built only (no board on hand to flash).
 
-## 14. Open questions (do not guess, ask)
+### Build history (MeshUSF envs)
+
+Change is against the previous MeshUSF build (or the stock baseline for Phase 1).
+
+| Phase | Env | RAM used | RAM change | Flash used | Flash change |
+|---|---|---|---|---|---|
+| 1 | `Heltec_v3_meshusf_ble` | 205,724 B (62.8%) | +10,632 | 1,683,057 B (50.4%) | +2,960 |
+| 1 | `Heltec_t114_meshusf_ble` | 158,740 B (67.4%), 76,780 B free | +10,640 | 454,964 B (63.8%) | +2,660 |
+
+Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Stock envs rebuilt after the Phase 1 hooks still match the baseline exactly.
+
+## 14. MeshUSF code map
+
+All files are in `examples/companion_radio/meshusf/` and built only by the MeshUSF envs.
+
+| File | What it does |
+|---|---|
+| `MeshUSF.h/.cpp` | Entry points the hooks call: `meshusf::begin()`, `meshusf::loop()`, `meshusf::store()`. Owns all MeshUSF state as static objects. |
+| `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
+| `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then forwards every event to `UITask`. Channel text `"Name: msg"` is split into sender and body. |
+| `SerialConsole.h/.cpp` | `musf dump / fill / clear / help` on USB serial. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
+
+Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
+
+- `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`; call `meshusf::begin(the_mesh, &ui_task)` right after `setListener(&ui_task)`; call `meshusf::loop()` after `ui_task.loop()`.
+- `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
+
+Known limits:
+
+- Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
+- Channel sender split: a sender name that itself contains `": "` is split at the first one.
+
+## 15. Open questions (do not guess, ask)
 
 1. **Setting a saved location without a phone.** PLAN.md Phase 4 says the saved lat/lon can be "set from the phone app or serial CLI", but the companion CLI has no `set lat` / `set lon` (section 8). Options: phone app only, or add a MeshUSF serial command that sets `sensors.node_lat/lon` and calls `savePrefs()`.
 2. **T114 pin 37.** The stock T114 env sets `SX126X_POWER_EN=37` (`variants/heltec_t114/platformio.ini:26`), and `T114Board` drives it as an output, HIGH (`T114Board.cpp:51-57`). The same env and `variant.h:132` also use 37 as `PIN_GPS_TX` (GPS to CPU). Check this against the Heltec T114 schematic and a real GPS fix before Phase 4.
