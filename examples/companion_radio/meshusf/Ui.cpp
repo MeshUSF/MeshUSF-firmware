@@ -67,10 +67,8 @@ void Ui::loop() {
   if (d == NULL) return;   // no display: nothing to drive
 
   uint32_t now = millis();
-  // Double click only where it selects something. Elsewhere (Home, full text, ...) every
-  // tap is an instant short press, so tapping quickly never selects by accident.
-  _gestures.setDoubleClick(_screen == Screen::CHAT_LIST || _screen == Screen::SEND
-                        || _screen == Screen::LOCATION || _screen == Screen::SETTINGS);
+  // Only stop at the second hold stage where "back" means something on this screen.
+  _gestures.setBackEnabled(backLabel(now) != NULL);
   Gesture g = _gestures.update(now, hw::buttonPressed());
   if (g != Gesture::NONE) handleGesture(g, now);
 
@@ -80,7 +78,7 @@ void Ui::loop() {
 
   // Redraw on any change, quickly while the fill bar or countdown is moving, and once a
   // second otherwise (message ages in the full-text header).
-  bool animating = _gestures.holdProgress(now) >= 0 || _screen == Screen::COUNTDOWN;
+  bool animating = _gestures.hold(now).stage != 0 || _screen == Screen::COUNTDOWN;
   if (animating != _was_animating) {
     _was_animating = animating;
     _dirty = true;   // also removes the fill bar right after release
@@ -143,8 +141,8 @@ void Ui::handleGesture(Gesture g, uint32_t now) {
   _off_at = now + screenTimeoutMs();
   switch (g) {
     case Gesture::SHORT:  onShort(); break;
-    case Gesture::DOUBLE: onDouble(now); break;
-    case Gesture::LONG:   onLong(now); break;
+    case Gesture::SELECT: onSelect(now); break;
+    case Gesture::BACK:   onBack(now); break;
     default: break;
   }
 }
@@ -171,10 +169,15 @@ void Ui::onShort() {
   }
 }
 
-void Ui::onDouble(uint32_t now) {
+bool Ui::inRecoveryWindow(uint32_t now) const {
+  return (uint32_t)(now - _boot_at) < RECOVERY_WINDOW_MS;
+}
+
+// Hold 1 s and let go. What it does depends on the screen; selectLabel() names it.
+void Ui::onSelect(uint32_t now) {
   switch (_screen) {
-    // Home has no double click (only long press enters a menu), so a fast tapper can't
-    // enter by accident. Gestures never reports DOUBLE there.
+    case Screen::SPLASH: goHome(); break;
+    case Screen::HOME:   enterMenu(_home_sel); break;
 
     case Screen::CHAT_LIST: {
       int count = _store->count();
@@ -194,6 +197,14 @@ void Ui::onDouble(uint32_t now) {
       }
       break;
     }
+
+    case Screen::CHAT_TEXT:
+      // Nothing to select in a message, so this stage goes back to the Chat list with the
+      // message still highlighted (the reader keeps their place). Holding on goes Home.
+      _chat_page = (_open_idx / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE;
+      _chat_sel = _open_idx - _chat_page;
+      _screen = Screen::CHAT_LIST;
+      break;
 
     case Screen::SEND:
       startAction(Action::SEND_CODE, _send_sel, true, now);
@@ -220,31 +231,57 @@ void Ui::onDouble(uint32_t now) {
       }
       break;
 
-    default: break;   // other screens have double click turned off
+    default: break;
   }
 }
 
-void Ui::onLong(uint32_t now) {
-  if (_screen == Screen::RECOVERY || _screen == Screen::LOW_BATTERY) return;
-
-  // Stock MeshCore behaviour, kept on purpose: a long press soon after power-on opens
-  // the USB serial setup console (CLI Rescue).
-  if ((uint32_t)(now - _boot_at) < RECOVERY_WINDOW_MS) {
+// Still holding at 2 s. backLabel() names it; it is NULL where there is no back.
+void Ui::onBack(uint32_t now) {
+  if ((_screen == Screen::SPLASH || _screen == Screen::HOME) && inRecoveryWindow(now)) {
+    // Stock MeshCore behaviour, kept on purpose: a long hold soon after power-on opens
+    // the USB serial setup console (CLI Rescue).
     _mesh->enterCLIRescue();
     _screen = Screen::RECOVERY;
     return;
   }
+  switch (_screen) {
+    case Screen::CHAT_LIST: case Screen::CHAT_TEXT:
+    case Screen::SEND: case Screen::LOCATION: case Screen::SETTINGS:
+      goHome();
+      break;
+    default:
+      break;
+  }
+}
 
-  if (_screen == Screen::HOME) {
-    enterMenu(_home_sel);
-  } else if (_screen == Screen::CHAT_TEXT) {
-    // Back to the Chat list with this message highlighted, so the reader can keep going
-    // (changed after the V3 test; the original spec sent this straight home).
-    _chat_page = (_open_idx / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE;
-    _chat_sel = _open_idx - _chat_page;
-    _screen = Screen::CHAT_LIST;
-  } else {
-    goHome();
+const char* Ui::selectLabel() const {
+  switch (_screen) {
+    case Screen::SPLASH:    return "Home";
+    case Screen::HOME:      return "Open";
+    case Screen::CHAT_LIST: {
+      int count = _store->count();
+      if (count == 0) return NULL;
+      int on_page = count - _chat_page;
+      if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
+      return _chat_sel < on_page ? "Open" : "More";
+    }
+    case Screen::CHAT_TEXT: return "Chat";
+    case Screen::SEND:      return "Send";
+    case Screen::LOCATION:  return _loc_sel == 0 ? "Send" : "Change";
+    case Screen::SETTINGS:  return "Change";
+    default:                return NULL;
+  }
+}
+
+const char* Ui::backLabel(uint32_t now) const {
+  switch (_screen) {
+    case Screen::SPLASH: case Screen::HOME:
+      return inRecoveryWindow(now) ? "Recovery" : NULL;
+    case Screen::CHAT_LIST: case Screen::CHAT_TEXT:
+    case Screen::SEND: case Screen::LOCATION: case Screen::SETTINGS:
+      return "Home";
+    default:
+      return NULL;
   }
 }
 
@@ -469,9 +506,9 @@ void Ui::render(uint32_t now) {
   // Overlays on the bottom line: the long-press fill bar wins over a "New:" toast.
   bool menu = _screen == Screen::HOME || _screen == Screen::CHAT_LIST || _screen == Screen::CHAT_TEXT
            || _screen == Screen::SEND || _screen == Screen::LOCATION || _screen == Screen::SETTINGS;
-  float p = _gestures.holdProgress(now);
-  if (p >= 0 && (menu || _screen == Screen::SPLASH)) {
-    drawBar(d, p);
+  HoldState h = _gestures.hold(now);
+  if (h.stage != 0 && (menu || _screen == Screen::SPLASH)) {
+    drawHoldOverlay(d, h, now);
   } else if (_toast[0] && menu) {
     d.setColor(UIColor::primary_txt);
     d.fillRect(0, FOOTER_Y, d.width(), d.height() - FOOTER_Y);
@@ -534,6 +571,53 @@ void Ui::drawBar(DisplayDriver& d, float fraction) {
   if (fw > 0) d.fillRect(2, FILL_BAR_Y + 2, fw, FILL_BAR_H - 4);
 }
 
+// Bottom line while the button is held: what letting go will do, and a bar.
+//   stage 1: "Hold: Open"    bar fills toward select (1 s)
+//   stage 2: "Let go: Open"  (inverted) bar refills toward back (2 s), and the header
+//            says "Keep holding: Home" so the second stage is never a surprise.
+void Ui::drawHoldOverlay(DisplayDriver& d, const HoldState& h, uint32_t now) {
+  const char* sel = selectLabel();
+  const char* back = backLabel(now);
+  int w = d.width();
+
+  char text[24];
+  if (h.stage == 1) snprintf(text, sizeof(text), sel ? "Hold: %s" : "Hold", sel ? sel : "");
+  else snprintf(text, sizeof(text), sel ? "Let go: %s" : "Keep holding", sel ? sel : "");
+
+  d.setColor(UIColor::window_bkg);
+  d.fillRect(0, FOOTER_Y, w, d.height() - FOOTER_Y);   // clear the bottom line
+  int tw = d.getTextWidth(text) + 4;
+  if (h.stage == 2 && sel) {                             // ready: inverted label
+    d.setColor(UIColor::primary_txt);
+    d.fillRect(0, FOOTER_Y, tw, d.height() - FOOTER_Y);
+    d.setColor(UIColor::window_bkg);
+  } else {
+    d.setColor(UIColor::primary_txt);
+  }
+  d.setCursor(2, FOOTER_Y);
+  d.print(text);
+
+  d.setColor(UIColor::primary_txt);
+  int bx = tw + 3;
+  int bw = w - bx;
+  if (bw > 8) {
+    d.drawRect(bx, FOOTER_Y, bw, d.height() - FOOTER_Y);
+    float f = h.fraction > 1.0f ? 1.0f : h.fraction;
+    int fw = (int)(f * (bw - 4));
+    if (fw > 0) d.fillRect(bx + 2, FOOTER_Y + 2, fw, d.height() - FOOTER_Y - 4);
+  }
+
+  if (h.stage == 2 && back) {                            // say what holding on will do
+    char top[24];
+    snprintf(top, sizeof(top), "Keep holding: %s", back);
+    d.setColor(UIColor::primary_txt);
+    d.fillRect(0, 0, w, HEADER_H);
+    d.setColor(UIColor::window_bkg);
+    d.drawTextEllipsized(1, 1, w - 2, top);
+    d.setColor(UIColor::primary_txt);
+  }
+}
+
 void Ui::drawCentered(DisplayDriver& d, const char* big, const char* line1, const char* line2) {
   d.setColor(UIColor::primary_txt);
   d.setTextSize(2);
@@ -573,7 +657,9 @@ void Ui::drawChatList(DisplayDriver& d) {
   snprintf(left, sizeof(left), "Chat %d-%d/%d", _chat_page + 1, last, count);
   snprintf(right, sizeof(right), "%d/%d", _chat_sel + 1, n);
   drawHeader(d, left, right);
-  drawList(d, n, _chat_sel, CHAT_ROWS, CHAT_ROW_H);
+  // While the hold bar covers the bottom line, show 4 rows so the highlighted one stays visible.
+  int rows = _gestures.hold(millis()).stage != 0 ? CHAT_ROWS - 1 : CHAT_ROWS;
+  drawList(d, n, _chat_sel, rows, CHAT_ROW_H);
 }
 
 void Ui::drawChatText(DisplayDriver& d, uint32_t now) {

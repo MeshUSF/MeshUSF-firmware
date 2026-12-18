@@ -5,6 +5,9 @@
 // Replaces the stock UITask on the display and button when MESHUSF_UI is on.
 // One controller, one state per screen, fixed memory only.
 //
+// Gestures: tap = next; hold 1 s and let go = select; keep holding to 2 s = back
+// (PLAN.md Addendum 18, replacing double click after the V3 test).
+//
 // Phase 2 scope: every screen and gesture works. Send and Location go through the full
 // cancel window but end with "Test only, not sent" (real sending: Phase 3, GPS: Phase 4).
 // Settings change in RAM only (saving to flash: Phase 5).
@@ -107,8 +110,11 @@ private:
   // Input
   void handleGesture(Gesture g, uint32_t now);
   void onShort();
-  void onDouble(uint32_t now);
-  void onLong(uint32_t now);
+  void onSelect(uint32_t now);
+  void onBack(uint32_t now);
+  bool inRecoveryWindow(uint32_t now) const;
+  const char* selectLabel() const;            // what letting go after 1 s does here (NULL: nothing)
+  const char* backLabel(uint32_t now) const;  // what holding to 2 s does here (NULL: no back)
   void enterMenu(int home_item);
   void goHome();
 
@@ -129,6 +135,7 @@ private:
   void drawList(DisplayDriver& d, int count, int sel, int rows = BODY_ROWS, int row_h = ROW_H);
   void drawFooter(DisplayDriver& d, const char* text);
   void drawBar(DisplayDriver& d, float fraction);
+  void drawHoldOverlay(DisplayDriver& d, const HoldState& h, uint32_t now);
   void drawHome(DisplayDriver& d);
   void drawChatList(DisplayDriver& d);
   void drawChatText(DisplayDriver& d, uint32_t now);

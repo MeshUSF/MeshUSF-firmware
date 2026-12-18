@@ -145,8 +145,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 | 1 | `Heltec_v3_meshusf_ble` | 205,724 B (62.8%) | +10,632 | 1,683,057 B (50.4%) | +2,960 |
 | 1 | `Heltec_t114_meshusf_ble` | 158,740 B (67.4%), 76,780 B free | +10,640 | 454,964 B (63.8%) | +2,660 |
 
-| 2 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +904 | 1,683,621 B (50.4%) | +564 |
-| 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 453,612 B (63.6%) | -1,352 |
+| 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,393 B (50.4%) | +1,336 |
+| 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 455,100 B (63.9%) | +136 |
 
 Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -157,9 +157,9 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 | File | What it does |
 |---|---|
 | `MeshUSF.h/.cpp` | Entry points the hooks call: `meshusf::begin()`, `meshusf::loop()`, `meshusf::store()`. Owns all MeshUSF state as static objects. |
-| `Config.h` | Every UI timing and layout constant: `DOUBLE_CLICK_MS` (200, trial value from the V3 test), `LONG_PRESS_MS` (700), cancel window, screen timeouts, 128x64 row positions. |
+| `Config.h` | Every UI timing and layout constant: `SELECT_HOLD_MS` (1000), `BACK_HOLD_MS` (2000), cancel window, screen timeouts, 128x64 row positions. |
 | `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery, power off. Move to a new board by changing this file. |
-| `Gestures.h/.cpp` | One-button gesture detector: debounce, SHORT, DOUBLE, LONG (fires while held), DOWN edge for wake and cancel, fill-bar progress. Double click can be turned off per screen; the UI turns it on only in Chat, Send, Location and Settings. |
+| `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
 | `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
 | `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
 | `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
@@ -175,7 +175,7 @@ What MeshUSF took over from the stock `UITask` (so nothing is lost when it is re
 
 - `user_btn.begin()` (in `hw::begin`).
 - Low-battery shutdown under `AUTO_SHUTDOWN_MILLIVOLTS` (V3: 3400 mV), now without the stock blocking `delay(3000)`.
-- Long press in the first 8 s opens CLI Rescue.
+- Holding to 2 s on the boot screen or Home in the first 8 s opens CLI Rescue.
 - Showing the BLE PIN (Home footer and boot screen).
 - First press only wakes the screen.
 

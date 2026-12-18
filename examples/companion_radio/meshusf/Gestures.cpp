@@ -18,52 +18,24 @@ Gesture Gestures::update(uint32_t now, bool raw_pressed) {
   switch (_state) {
     case State::IDLE:
       if (edge_down) {
-        _state = State::DOWN1;
+        _state = State::DOWN;
         _down_at = now;
         return Gesture::DOWN;
       }
       break;
 
-    case State::DOWN1:
-      if (edge_up) {
-        if (!_double_enabled) {           // no double click here: report the tap now
-          _state = State::IDLE;
-          return Gesture::SHORT;
-        }
-        _state = State::WAIT2;
-        _up_at = now;
-      } else if (now - _down_at >= LONG_PRESS_MS) {
-        _state = State::SWALLOW;          // ignore the release that follows
-        return Gesture::LONG;
-      }
-      break;
-
-    case State::WAIT2:
-      if (!_double_enabled) {             // turned off while waiting (screen changed)
-        _state = State::IDLE;
-        return Gesture::SHORT;
-      }
-      if (edge_down) {
-        _state = State::DOWN2;
-        _down_at = now;
-        return Gesture::DOWN;
-      }
-      if (now - _up_at >= DOUBLE_CLICK_MS) {
-        _state = State::IDLE;
-        return Gesture::SHORT;
-      }
-      break;
-
-    case State::DOWN2:
+    case State::DOWN: {
+      uint32_t held = now - _down_at;
       if (edge_up) {
         _state = State::IDLE;
-        return Gesture::DOUBLE;
+        return held >= SELECT_HOLD_MS ? Gesture::SELECT : Gesture::SHORT;
       }
-      if (now - _down_at >= LONG_PRESS_MS) {
-        _state = State::SWALLOW;
-        return Gesture::LONG;
+      if (_back_enabled && held >= BACK_HOLD_MS) {
+        _state = State::SWALLOW;   // ignore the release that follows
+        return Gesture::BACK;
       }
       break;
+    }
 
     case State::SWALLOW:
       if (edge_up || !_stable) _state = State::IDLE;
@@ -76,12 +48,25 @@ void Gestures::swallow() {
   _state = _stable ? State::SWALLOW : State::IDLE;
 }
 
-float Gestures::holdProgress(uint32_t now) const {
-  if (_state != State::DOWN1 && _state != State::DOWN2) return -1.0f;
+HoldState Gestures::hold(uint32_t now) const {
+  HoldState h = { 0, 0.0f };
+  if (_state != State::DOWN) return h;
   uint32_t held = now - _down_at;
-  if (held < FILL_BAR_DELAY_MS) return -1.0f;
-  if (held >= LONG_PRESS_MS) return 1.0f;
-  return (float)held / (float)LONG_PRESS_MS;
+  if (held < FILL_BAR_DELAY_MS) return h;
+
+  if (held < SELECT_HOLD_MS) {
+    h.stage = 1;
+    h.fraction = (float)held / (float)SELECT_HOLD_MS;
+  } else {
+    h.stage = 2;
+    if (!_back_enabled) {
+      h.fraction = 1.0f;
+    } else {
+      h.fraction = (float)(held - SELECT_HOLD_MS) / (float)(BACK_HOLD_MS - SELECT_HOLD_MS);
+      if (h.fraction > 1.0f) h.fraction = 1.0f;
+    }
+  }
+  return h;
 }
 
 }  // namespace meshusf
