@@ -11,18 +11,19 @@
 #endif
 
 class MyMesh;
-class MeshEventListener;
+class DisplayDriver;
+class MultiSerialInterface;
 
 namespace meshusf {
 
 class MessageStore;
 
-// Call once in setup(), after ui_task.begin() and the stock setListener(&ui_task).
-// Puts the MeshUSF listener in MyMesh's listener slot and forwards every event to
-// `next` (the stock UITask), so the stock UI keeps working.
-void begin(MyMesh& mesh, MeshEventListener* next);
+// Call once in setup(), in place of the stock ui_task.begin() and setListener(&ui_task).
+// Takes over the display and the user button, and puts the MeshUSF listener in MyMesh's
+// listener slot. `display` may be NULL if the display failed to start.
+void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_link);
 
-// Call once per main loop pass. Never blocks.
+// Call once per main loop pass, in place of ui_task.loop(). Never blocks.
 void loop();
 
 MessageStore& store();

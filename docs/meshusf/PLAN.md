@@ -68,3 +68,12 @@ Recorded 2026-12-17.
 6. Phase 4 must use the T114's MeshCore GPS support (real GPS, always on for now). The V3 has no GPS and takes the saved-location path.
 7. Phase 7's release script outputs firmware for the V3 (test) and the T114 (target).
 8. Work for all phases goes on branch `meshusf/v2` and reaches `main` only through a pull request. Nothing is ever pushed to `main`.
+
+### Phase 2 UI decisions (2026-12-17)
+
+9. **Bluetooth PIN:** the radio picks a new random PIN at each power-on, and the phone needs it to pair. Home shows "PIN 123456" on its bottom line while no phone is connected, and "Phone connected" once one is. The boot screen also shows it.
+10. **Double click on Home** enters the highlighted menu, the same as long press, so double click always means "select".
+11. **Recovery mode is kept:** a long press in the first 8 s after power-on opens MeshCore's USB serial setup console (CLI Rescue), as stock does. After that, long press works as the UI spec says.
+12. **Changing a setting:** each double click on a Settings row steps to the next value, through the "Saving in 3s" cancel window. Screen timeout steps 15s, 30s, 1m, 2m, 5m. Default channel steps through the channels configured on the node.
+13. **Load more** appears only when there are more than 5 messages.
+14. **Phase 2 placeholders:** Send codes and Location "Send now" run the full cancel window but end with "Test only, not sent" (Phase 3 and Phase 4 make them real). Settings changes last until power-off (Phase 5 saves them).

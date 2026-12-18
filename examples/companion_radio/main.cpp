@@ -325,10 +325,11 @@ void setup() {
 #endif
 
 #ifdef DISPLAY_CLASS
+#ifdef MESHUSF_UI  // MESHUSF: the MeshUSF UI takes the display, button and listener instead of ui_task
+  meshusf::begin(the_mesh, disp, &interface_manager);
+#else
   ui_task.begin(disp, &sensors, the_mesh.getNodePrefs(), &interface_manager, &the_mesh, the_mesh.getBLEPin(), FIRMWARE_VERSION, FIRMWARE_BUILD_DATE);
   the_mesh.setListener(&ui_task);
-#ifdef MESHUSF_UI  // MESHUSF: record received messages, then forward every event to ui_task
-  meshusf::begin(the_mesh, &ui_task);
 #endif
 #ifdef EINK_REFRESH_LOOP
   if (disp != NULL) disp->setBusyHook(loopDuringDisplayRefresh);
@@ -361,10 +362,11 @@ static void loopDuringDisplayRefresh() {
 void loop() {
   loopCore();
 #ifdef DISPLAY_CLASS
-  ui_task.loop();
-#endif
 #ifdef MESHUSF_UI  // MESHUSF
   meshusf::loop();
+#else
+  ui_task.loop();
+#endif
 #endif
   rtc_clock.tick();
   board.loop();
