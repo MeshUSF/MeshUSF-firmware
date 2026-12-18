@@ -26,6 +26,10 @@ Gesture Gestures::update(uint32_t now, bool raw_pressed) {
 
     case State::DOWN1:
       if (edge_up) {
+        if (!_double_enabled) {           // no double click here: report the tap now
+          _state = State::IDLE;
+          return Gesture::SHORT;
+        }
         _state = State::WAIT2;
         _up_at = now;
       } else if (now - _down_at >= LONG_PRESS_MS) {
@@ -35,6 +39,10 @@ Gesture Gestures::update(uint32_t now, bool raw_pressed) {
       break;
 
     case State::WAIT2:
+      if (!_double_enabled) {             // turned off while waiting (screen changed)
+        _state = State::IDLE;
+        return Gesture::SHORT;
+      }
       if (edge_down) {
         _state = State::DOWN2;
         _down_at = now;

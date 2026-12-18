@@ -34,6 +34,8 @@ constexpr int ROW_H       = 11;   // row pitch, same as the stock UI
 constexpr int HEADER_H    = 11;   // title row; separator line drawn at y = HEADER_H
 constexpr int BODY_Y      = 13;   // first body row
 constexpr int BODY_ROWS   = 4;    // body rows at y = 13, 24, 35, 46
+constexpr int CHAT_ROWS   = 5;    // Chat list shows 5 messages: rows at y = 13, 23, 33, 43, 53
+constexpr int CHAT_ROW_H  = 10;   // tighter pitch so 5 rows fit (Chat has no footer)
 constexpr int FOOTER_Y    = 56;   // footer text row
 constexpr int FILL_BAR_Y  = 58;   // fill bar / countdown bar
 constexpr int FILL_BAR_H  = 6;

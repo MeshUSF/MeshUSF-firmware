@@ -67,8 +67,8 @@ void SerialConsole::handleLine(char* line) {
     uint32_t first = _store.totalAdded() + 1;
     char text[32];
     for (int k = 0; k < n; k++) {
-      snprintf(text, sizeof(text), "test message %lu", (unsigned long)(first + k));
-      _store.add(MsgKind::DM, NO_CHANNEL, now, now, "musf-test", text);
+      snprintf(text, sizeof(text), "message %lu", (unsigned long)(first + k));
+      _store.add(MsgKind::DM, NO_CHANNEL, now, now, "Test", text);   // short, so rows differ on screen
     }
     startOutput("musf: added %d test messages, store %d/%d\r\n", n, _store.count(), MESSAGE_STORE_SIZE);
   } else if (strcmp(arg, "clear") == 0) {

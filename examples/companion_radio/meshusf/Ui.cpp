@@ -67,6 +67,10 @@ void Ui::loop() {
   if (d == NULL) return;   // no display: nothing to drive
 
   uint32_t now = millis();
+  // Double click only where it selects something. Elsewhere (Home, full text, ...) every
+  // tap is an instant short press, so tapping quickly never selects by accident.
+  _gestures.setDoubleClick(_screen == Screen::CHAT_LIST || _screen == Screen::SEND
+                        || _screen == Screen::LOCATION || _screen == Screen::SETTINGS);
   Gesture g = _gestures.update(now, hw::buttonPressed());
   if (g != Gesture::NONE) handleGesture(g, now);
 
@@ -169,8 +173,8 @@ void Ui::onShort() {
 
 void Ui::onDouble(uint32_t now) {
   switch (_screen) {
-    case Screen::SPLASH: goHome(); break;
-    case Screen::HOME:   enterMenu(_home_sel); break;
+    // Home has no double click (only long press enters a menu), so a fast tapper can't
+    // enter by accident. Gestures never reports DOUBLE there.
 
     case Screen::CHAT_LIST: {
       int count = _store->count();
@@ -216,7 +220,7 @@ void Ui::onDouble(uint32_t now) {
       }
       break;
 
-    default: break;   // CHAT_TEXT: double click does nothing
+    default: break;   // other screens have double click turned off
   }
 }
 
@@ -238,7 +242,12 @@ void Ui::onLong(uint32_t now) {
 void Ui::enterMenu(int home_item) {
   _home_sel = home_item;
   switch (home_item) {
-    case 0: _chat_page = 0; _chat_sel = 0; _screen = Screen::CHAT_LIST; break;
+    case 0:
+      _chat_page = 0;
+      _chat_sel = 0;
+      _chat_seen_added = _store->totalAdded();   // opening Chat clears the Home "N new" count
+      _screen = Screen::CHAT_LIST;
+      break;
     case 1: _send_sel = 0; _screen = Screen::SEND; break;
     case 2: _loc_sel = 0; _screen = Screen::LOCATION; break;
     default: _set_sel = 0; _screen = Screen::SETTINGS; break;
@@ -479,11 +488,11 @@ void Ui::drawHeader(DisplayDriver& d, const char* left, const char* right) {
   d.fillRect(0, HEADER_H, d.width(), 1);
 }
 
-void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected) {
-  int y = BODY_Y + row * ROW_H;
+void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h) {
+  int y = BODY_Y + row * row_h;
   if (selected) {   // inverted bar
     d.setColor(UIColor::primary_txt);
-    d.fillRect(0, y, d.width(), ROW_H - 1);
+    d.fillRect(0, y, d.width(), row_h - 1);
     d.setColor(UIColor::window_bkg);
   } else {
     d.setColor(UIColor::primary_txt);
@@ -492,11 +501,11 @@ void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected) {
   d.setColor(UIColor::primary_txt);
 }
 
-void Ui::drawList(DisplayDriver& d, int count, int sel) {
-  int top = (sel < BODY_ROWS) ? 0 : sel - BODY_ROWS + 1;   // keep the selection visible
-  for (int row = 0; row < BODY_ROWS && top + row < count; row++) {
+void Ui::drawList(DisplayDriver& d, int count, int sel, int rows, int row_h) {
+  int top = (sel < rows) ? 0 : sel - rows + 1;   // keep the selection visible
+  for (int row = 0; row < rows && top + row < count; row++) {
     itemLabel(_screen, top + row, s_label, sizeof(s_label));
-    drawRow(d, row, s_label, top + row == sel);
+    drawRow(d, row, s_label, top + row == sel, row_h);
   }
 }
 
@@ -555,7 +564,7 @@ void Ui::drawChatList(DisplayDriver& d) {
   snprintf(left, sizeof(left), "Chat %d-%d/%d", _chat_page + 1, last, count);
   snprintf(right, sizeof(right), "%d/%d", _chat_sel + 1, n);
   drawHeader(d, left, right);
-  drawList(d, n, _chat_sel);
+  drawList(d, n, _chat_sel, CHAT_ROWS, CHAT_ROW_H);
 }
 
 void Ui::drawChatText(DisplayDriver& d, uint32_t now) {
@@ -681,8 +690,11 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
   switch (s) {
     case Screen::HOME: {
       static const char* const names[HOME_ITEMS] = { "Chat", "Send", "Location", "Settings" };
-      int unread = _store->unreadCount();
-      if (i == 0 && unread > 0) snprintf(buf, len, "Chat (%d new)", unread);
+      // "New" means arrived since Chat was last opened. (Each message's own * marker
+      // stays until that message is opened.)
+      uint32_t fresh = _store->totalAdded() - _chat_seen_added;
+      if (fresh > (uint32_t)_store->count()) fresh = _store->count();
+      if (i == 0 && fresh > 0) snprintf(buf, len, "Chat (%lu new)", (unsigned long)fresh);
       else snprintf(buf, len, "%s", names[i]);
       break;
     }

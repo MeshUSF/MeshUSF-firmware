@@ -10,6 +10,10 @@
 //
 // There is no triple press: a third press simply starts a new gesture.
 // A long press during the second press of a double click counts as LONG.
+//
+// Double click can be turned off per screen (setDoubleClick(false)). Then every tap is a
+// SHORT, reported the moment the button is released instead of after DOUBLE_CLICK_MS, so
+// quick taps on Home each move one item.
 
 #include <stdint.h>
 
@@ -26,10 +30,14 @@ class Gestures {
   uint32_t _raw_since;    // when _raw last changed
   uint32_t _down_at;      // start of the current press
   uint32_t _up_at;        // end of the first press (for the double-click window)
+  bool _double_enabled;
 
 public:
   Gestures() : _state(State::IDLE), _raw(false), _stable(false), _raw_since(0),
-               _down_at(0), _up_at(0) { }
+               _down_at(0), _up_at(0), _double_enabled(true) { }
+
+  // Whether the current screen uses double click. Call before update().
+  void setDoubleClick(bool enabled) { _double_enabled = enabled; }
 
   // Call every loop pass with the raw button level. Returns at most one event per call.
   Gesture update(uint32_t now, bool raw_pressed);

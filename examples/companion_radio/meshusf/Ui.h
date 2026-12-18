@@ -65,6 +65,7 @@ private:
 
   // Selections
   int _home_sel = 0;
+  uint32_t _chat_seen_added = 0;   // store.totalAdded() when Chat was last opened (Home "N new")
   int _chat_page = 0;        // index of the first message on the current Chat page
   int _chat_sel = 0;
   int _send_sel = 0;
@@ -124,8 +125,8 @@ private:
   // Drawing
   void render(uint32_t now);
   void drawHeader(DisplayDriver& d, const char* left, const char* right);
-  void drawRow(DisplayDriver& d, int row, const char* text, bool selected);
-  void drawList(DisplayDriver& d, int count, int sel);
+  void drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h = ROW_H);
+  void drawList(DisplayDriver& d, int count, int sel, int rows = BODY_ROWS, int row_h = ROW_H);
   void drawFooter(DisplayDriver& d, const char* text);
   void drawBar(DisplayDriver& d, float fraction);
   void drawHome(DisplayDriver& d);
