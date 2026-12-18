@@ -10,6 +10,7 @@
 // Event times are ms from the start; DOWN includes the 25 ms debounce.
 
 #include "Gestures.h"
+#include "Config.h"
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -23,15 +24,17 @@ static std::string run(std::vector<std::pair<int,int>> script, Gestures* gp=null
 }
 static int fails=0;
 static void check(const char* what, std::string got, std::string want){ bool ok = got==want; if(!ok) fails++; printf("%s %-28s got: %s%s\n", ok?"PASS":"FAIL", what, got.c_str(), ok?"":(" want: "+want).c_str()); }
+static std::string at(uint32_t t){ return std::to_string(t); }
 int main(){
-  check("single tap", run({{0,10},{1,100},{0,600}}), "DOWN@35 SHORT@485 ");
+  const uint32_t D = DOUBLE_CLICK_MS;   // expected times below follow the setting
+  check("single tap", run({{0,10},{1,100},{0,600}}), "DOWN@35 SHORT@" + at(135 + D) + " ");
   check("double tap", run({{0,10},{1,80},{0,100},{1,80},{0,600}}), "DOWN@35 DOWN@215 DOUBLE@295 ");
   check("long press", run({{0,10},{1,1200},{0,600}}), "DOWN@35 LONG@735 ");
   check("tap then hold = long", run({{0,10},{1,80},{0,100},{1,1200},{0,600}}), "DOWN@35 DOWN@215 LONG@915 ");
-  check("gap > 350 = two shorts", run({{0,10},{1,80},{0,400},{1,80},{0,600}}), "DOWN@35 SHORT@465 DOWN@515 SHORT@945 ");
-  check("triple = double + short", run({{0,10},{1,60},{0,80},{1,60},{0,80},{1,60},{0,600}}), "DOWN@35 DOWN@175 DOUBLE@235 DOWN@315 SHORT@725 ");
+  check("gap > window = two shorts", run({{0,10},{1,80},{0,400},{1,80},{0,600}}), "DOWN@35 SHORT@" + at(115 + D) + " DOWN@515 SHORT@" + at(595 + D) + " ");
+  check("triple = double + short", run({{0,10},{1,60},{0,80},{1,60},{0,80},{1,60},{0,600}}), "DOWN@35 DOWN@175 DOUBLE@235 DOWN@315 SHORT@" + at(375 + D) + " ");
   { std::vector<std::pair<int,int>> b={{0,10}}; for(int i=0;i<6;i++){b.push_back({1,3});b.push_back({0,3});} b.push_back({1,100}); b.push_back({0,600});
-    check("bouncy press = one tap", run(b), "DOWN@71 SHORT@521 "); }
+    check("bouncy press = one tap", run(b), "DOWN@71 SHORT@" + at(171 + D) + " "); }
   check("swallowed wake press", run({{0,10},{1,100},{0,600}}, nullptr, 35), "DOWN@35 ");
   check("swallowed long hold", run({{0,10},{1,1200},{0,600}}, nullptr, 35), "DOWN@35 ");
   // double click turned off (Home, full text): taps are instant SHORTs, never DOUBLE

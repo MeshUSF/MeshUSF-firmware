@@ -7,7 +7,7 @@
 namespace meshusf {
 
 // --- Button gestures (PLAN.md "UI FRAMEWORK") ---
-constexpr uint32_t DOUBLE_CLICK_MS   = 350;   // max gap between the two presses of a double click
+constexpr uint32_t DOUBLE_CLICK_MS   = 200;   // max gap between the two presses of a double click (spec said ~350; 200 after V3 test)
 constexpr uint32_t LONG_PRESS_MS     = 700;   // hold time; long press fires when the fill bar completes
 constexpr uint32_t FILL_BAR_DELAY_MS = 150;   // fill bar appears after this, so quick taps don't flash it
 constexpr uint32_t DEBOUNCE_MS       = 25;    // raw pin must be stable this long to count
