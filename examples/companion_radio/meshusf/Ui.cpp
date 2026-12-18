@@ -235,8 +235,17 @@ void Ui::onLong(uint32_t now) {
     return;
   }
 
-  if (_screen == Screen::HOME) enterMenu(_home_sel);
-  else goHome();
+  if (_screen == Screen::HOME) {
+    enterMenu(_home_sel);
+  } else if (_screen == Screen::CHAT_TEXT) {
+    // Back to the Chat list with this message highlighted, so the reader can keep going
+    // (changed after the V3 test; the original spec sent this straight home).
+    _chat_page = (_open_idx / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE;
+    _chat_sel = _open_idx - _chat_page;
+    _screen = Screen::CHAT_LIST;
+  } else {
+    goHome();
+  }
 }
 
 void Ui::enterMenu(int home_item) {
@@ -612,6 +621,8 @@ void Ui::drawChatText(DisplayDriver& d, uint32_t now) {
     d.setCursor(d.width() - pw, FOOTER_Y);
     d.print(pos);
     d.drawTextEllipsized(0, FOOTER_Y, d.width() - pw - 4, at_end ? "Press: top" : "Press: more");
+  } else {
+    d.drawTextEllipsized(0, FOOTER_Y, d.width(), "Hold: back");
   }
 }
 

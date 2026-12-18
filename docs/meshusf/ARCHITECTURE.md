@@ -145,8 +145,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 | 1 | `Heltec_v3_meshusf_ble` | 205,724 B (62.8%) | +10,632 | 1,683,057 B (50.4%) | +2,960 |
 | 1 | `Heltec_t114_meshusf_ble` | 158,740 B (67.4%), 76,780 B free | +10,640 | 454,964 B (63.8%) | +2,660 |
 
-| 2 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +904 | 1,683,553 B (50.4%) | +496 |
-| 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 453,372 B (63.6%) | -1,592 |
+| 2 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +904 | 1,683,621 B (50.4%) | +564 |
+| 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 453,628 B (63.6%) | -1,336 |
 
 Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
