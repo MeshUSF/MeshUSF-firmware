@@ -1,6 +1,9 @@
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
+#ifdef MESHUSF_UI  // MESHUSF
+  #include "meshusf/MeshUSF.h"
+#endif
 
 #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
 #define HAS_ESP_MDNS
@@ -322,8 +325,12 @@ void setup() {
 #endif
 
 #ifdef DISPLAY_CLASS
+#ifdef MESHUSF_UI  // MESHUSF: the MeshUSF UI takes the display, button and listener instead of ui_task
+  meshusf::begin(the_mesh, disp, &interface_manager);
+#else
   ui_task.begin(disp, &sensors, the_mesh.getNodePrefs(), &interface_manager, &the_mesh, the_mesh.getBLEPin(), FIRMWARE_VERSION, FIRMWARE_BUILD_DATE);
   the_mesh.setListener(&ui_task);
+#endif
 #ifdef EINK_REFRESH_LOOP
   if (disp != NULL) disp->setBusyHook(loopDuringDisplayRefresh);
 #endif
@@ -355,7 +362,11 @@ static void loopDuringDisplayRefresh() {
 void loop() {
   loopCore();
 #ifdef DISPLAY_CLASS
+#ifdef MESHUSF_UI  // MESHUSF
+  meshusf::loop();
+#else
   ui_task.loop();
+#endif
 #endif
   rtc_clock.tick();
   board.loop();

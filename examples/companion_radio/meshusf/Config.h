@@ -1,0 +1,43 @@
+#pragma once
+
+// MeshUSF UI timing and layout constants. Change them here only.
+
+#include <stdint.h>
+
+namespace meshusf {
+
+// --- Button gestures (two-stage hold, PLAN.md Addendum 18) ---
+constexpr uint32_t SELECT_HOLD_MS    = 1000;  // hold this long, then let go: select. Shorter = tap (next)
+constexpr uint32_t BACK_HOLD_MS      = 2000;  // still holding at this point: back (Home, or Chat from a message)
+constexpr uint32_t FILL_BAR_DELAY_MS = 150;   // hold bar appears after this, so quick taps don't flash it
+constexpr uint32_t DEBOUNCE_MS       = 25;    // raw pin must be stable this long to count
+
+// --- Screens ---
+constexpr uint32_t CANCEL_WINDOW_MS  = 3000;  // "Sending in 3s / Press any to cancel"
+constexpr uint32_t RESULT_SHOW_MS    = 1500;  // "Sent", "Saved", "Cancelled" message
+constexpr uint32_t MESSAGE_WAKE_MS   = 5000;  // a new message turns the screen on this long
+constexpr uint32_t TOAST_MS          = 2500;  // "New: <sender>" line when the screen is already on
+constexpr uint32_t SPLASH_MS         = 2500;  // boot screen
+constexpr uint32_t RECOVERY_WINDOW_MS = 8000; // long press this soon after boot opens recovery mode (stock behaviour)
+constexpr uint32_t STATUS_POLL_MS    = 500;   // how often to check phone connection for the Home footer
+
+// --- Chat ---
+constexpr int CHAT_PAGE_SIZE = 5;             // messages per Chat page before "Load more"
+
+// --- Settings choices ---
+constexpr uint16_t SCREEN_TIMEOUT_SECS[] = { 15, 30, 60, 120, 300 };
+constexpr int SCREEN_TIMEOUT_COUNT = sizeof(SCREEN_TIMEOUT_SECS) / sizeof(SCREEN_TIMEOUT_SECS[0]);
+constexpr int SCREEN_TIMEOUT_DEFAULT_IDX = 1; // 30 s
+
+// --- 128x64 layout (logical pixels; the T114 driver scales these to 240x135) ---
+constexpr int ROW_H       = 11;   // row pitch, same as the stock UI
+constexpr int HEADER_H    = 11;   // title row; separator line drawn at y = HEADER_H
+constexpr int BODY_Y      = 13;   // first body row
+constexpr int BODY_ROWS   = 4;    // body rows at y = 13, 24, 35, 46
+constexpr int CHAT_ROWS   = 5;    // Chat list shows 5 messages: rows at y = 13, 23, 33, 43, 53
+constexpr int CHAT_ROW_H  = 10;   // tighter pitch so 5 rows fit (Chat has no footer)
+constexpr int FOOTER_Y    = 56;   // footer text row
+constexpr int FILL_BAR_Y  = 58;   // fill bar / countdown bar
+constexpr int FILL_BAR_H  = 6;
+
+}  // namespace meshusf

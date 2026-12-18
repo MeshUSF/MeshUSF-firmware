@@ -91,6 +91,9 @@ public:
   void begin();
   void startInterface(BaseSerialInterface &serial);
   void setListener(MeshEventListener* listener) { _listener = listener; }
+#ifdef MESHUSF_UI  // MESHUSF: lets MeshUSF stay off Serial while CLI Rescue is using it
+  bool isCLIRescue() const { return _cli_rescue; }
+#endif
 
   const char *getNodeName();
   NodePrefs *getNodePrefs();

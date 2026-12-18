@@ -1,0 +1,195 @@
+# MeshUSF Architecture Notes
+
+How stock MeshCore companion firmware is put together, for the parts MeshUSF touches. Line numbers refer to the `companion-v1.19.0` tag (the base of `meshusf/v2`). When you add a hook, check the line still matches.
+
+Boards in scope:
+
+| Role | Board | MCU | Env |
+|---|---|---|---|
+| Target | Heltec Mesh Node T114 (with GPS module) | nRF52840, 256 KB RAM | `Heltec_t114_companion_radio_ble` |
+| Test | Heltec WiFi LoRa 32 V3 | ESP32-S3 | `Heltec_v3_companion_radio_ble` |
+
+The V4 is out of scope (see PLAN.md Addendum).
+
+---
+
+## 1. Build envs and where the code is compiled from
+
+- **V3:** `variants/heltec_v3/platformio.ini:172` (`[env:Heltec_v3_companion_radio_ble]`). It extends `[Heltec_lora32_v3]` (line 1). Display is `SSD1306Display`. The env also sets `ENABLE_WIFI_INTERFACE`, `BLE_DEBUG_LOGGING=1` and `AUTO_SHUTDOWN_MILLIVOLTS=3400`. The display, button and `UITask` objects come from `variants/heltec_v3/ui-companion/target.cpp`.
+- **T114:** `variants/heltec_t114/platformio.ini:215` (`[env:Heltec_t114_companion_radio_ble]`). It extends `[Heltec_t114_with_display]` (line 143), which extends `[Heltec_t114]` (line 4). Display is `ST7789Display`. The env sets `ENV_INCLUDE_GPS=1`, `UI_SHOW_CLOCK=1` and uses the `nrf52840_s140_v6_extrafs.ld` linker script with a 712704-byte upload limit.
+- Both envs use the same companion app (`examples/companion_radio/*.cpp`) and the same UI (`src/helpers/ui/companion-new/`).
+- **The source filter is not recursive:** `+<../examples/companion_radio/*.cpp>` does not pick up a `meshusf/` subfolder. MeshUSF code under `examples/companion_radio/meshusf/` needs its own `build_src_filter` line. The cleanest way is to add new MeshUSF envs that extend the stock ones and add `-D MESHUSF_UI` plus the `meshusf/` source path. That leaves the stock envs untouched.
+
+## 2. Board adapter inputs
+
+| Item | V3 | T114 |
+|---|---|---|
+| User button pin | `PIN_USER_BTN=0` (`variants/heltec_v3/platformio.ini:24`), active LOW | `PIN_BUTTON1 (42)` → `PIN_USER_BTN` (`variants/heltec_t114/variant.h:94,100`), active LOW |
+| Button object | `MomentaryButton user_btn(PIN_USER_BTN, 1000, true)` (`variants/heltec_v3/ui-companion/target.cpp:6`) | same constructor (`variants/heltec_t114/target.cpp:34`) |
+| Display class | `SSD1306Display`, physically 128x64, I2C 0x3C (`src/helpers/ui/SSD1306Display.h:15,22`) | `ST7789Display`, physically 240x135 colour TFT on SPI1 (`src/helpers/ui/ST7789Display.h:22`) |
+| Logical canvas | 128x64 | **128x64**: the driver calls `DisplayDriver(128, 64)` and scales by 1.875 x 2.109 (`src/helpers/ui/ST7789Display.h:22`, `ST7789Display.cpp:17-18`) |
+| GPS | none built in; the stock env does not set `ENV_INCLUDE_GPS` | `ENV_INCLUDE_GPS=1`, NMEA on `Serial1` (`variants/heltec_t114/target.cpp:23-27`) |
+| Persistence FS | SPIFFS (`examples/companion_radio/main.cpp:109-111, 185`) | InternalFS (LittleFS) + ExtraFS (`main.cpp:92-105, 164-178`) |
+| Low-power loop | none in `main.cpp` | `board.sleep(0)` when idle (`main.cpp:366-370`) |
+
+Because the T114 driver already presents 128x64, one MeshUSF layout works on both boards. The adapter mainly hides the GPS, the filesystem and the RAM budget.
+
+## 3. Button input
+
+- **Class:** `src/helpers/ui/MomentaryButton.h:11` / `MomentaryButton.cpp`. Call `check()` (`MomentaryButton.cpp:65`) every loop. It returns one of the `BUTTON_EVENT_*` values (`MomentaryButton.h:5-9`).
+- **Double click: yes, already detected.** `BUTTON_EVENT_DOUBLE_CLICK` and `BUTTON_EVENT_TRIPLE_CLICK` (4+ clicks also report triple) come out of `MomentaryButton.cpp:119-142`. Multi-click is on by default (`multiclick=true`, `MomentaryButton.h:26`).
+- **Multi-click window is 280 ms**, hard-coded as `MULTI_CLICK_WINDOW_MS` in `MomentaryButton.cpp:3`. PLAN.md asks for about 350 ms as a named constant. Changing it in place would change stock behaviour for every board.
+- **A single click is reported only after the window closes**, so every short press is delayed by about 280 ms (`MomentaryButton.cpp:119`).
+- **Long press fires while the button is still held**, the moment `millis() - down_at >= _long_millis` (`MomentaryButton.cpp:100-111`). Both boards construct it with 1000 ms. A long press that starts during multi-click detection cancels the pending clicks instead (`MomentaryButton.cpp:101-103`).
+- `isPressed()` (`MomentaryButton.cpp:41`) gives the raw pin level, with no debounce. That is enough to draw a live fill bar.
+- **Where it is read:** `UITask::loop()` at `src/helpers/ui/companion-new/UITask.cpp:1075`. Both boards take the single-button branch at `UITask.cpp:1114-1135` (no `UI_HAS_NAV_INPUT`). Stock mapping:
+  - click → `KEY_NEXT` (next page)
+  - long press → `KEY_ENTER` (in the first 8 s after boot it enters CLI Rescue instead, `UITask.cpp` `handleLongPress`)
+  - double click → `KEY_PREV`
+  - triple click → toggle buzzer
+- **Implication for Phase 2:** the MeshUSF gesture layer should own its timing: 350 ms double-click window, ~700 ms long-press fill bar, triple press ignored. It can read the same pin through `user_btn.isPressed()`, or through a MeshUSF-owned button object in `meshusf/`, so `MomentaryButton.cpp` stays stock.
+
+## 4. Display and the stock UI
+
+- **Driver interface:** `src/helpers/ui/DisplayDriver.h:14`. Useful calls: `width()/height()` (22-23), `turnOn/turnOff` (29-32), `startFrame/endFrame` (34, 113), `setColor` (36), `fillRect` (40), `getTextWidth` (43), `drawTextEllipsized` (76) for truncating rows.
+- **UITask:** `src/helpers/ui/companion-new/UITask.h:50` (class), `UITask.cpp:863` (`begin`), `UITask.cpp:1075` (`loop`). It builds three screens with `new` at startup (`UITask.cpp:903-905`): `SplashScreen`, `HomeScreen`, `MsgPreviewScreen`.
+- **Home screen:** `class HomeScreen` at `UITask.cpp:124`. The pages are in `enum HomePage` (`UITask.cpp:125-145`): FIRST, RECENT, RADIO, BLUETOOTH, ADVERT, GPS (T114 only), SENSORS, DISCOVERY, SHUTDOWN. Drawing is in `render()` (`UITask.cpp:311`) and input in `handleInput()` (`UITask.cpp:693`).
+- **Frame loop and auto-off:** `UITask.cpp:1221` onward in `loop()`. The auto-off delay comes from `NodePrefs::ui_auto_off_delay` (default `AUTO_OFF_MILLIS` = 15 s, `UITask.cpp:10-11`). Alerts are drawn by `showAlert()` (`UITask.cpp:909`).
+- **"First press only wakes the screen" already exists:** `UITask::checkDisplayOn()` (`UITask.cpp:1289`) turns the display on and consumes the key.
+- Stock `loop()` has a blocking `delay(3000)` on the low-battery shutdown path (`UITask.cpp:1279`). That is stock behaviour; MeshUSF code must not add more.
+
+## 5. Receive callbacks
+
+All received messages go through `MyMesh` and then to **one** listener.
+
+- **Listener interface:** `src/helpers/MeshEventListener.h:7`. It has `onMessageRecv` (9), `onChannelMessageRecv` (10), `onQueueSizeChanged` (11) and `onACKRecv` (16).
+- **Only one listener slot:** `MyMesh::setListener()` (`examples/companion_radio/MyMesh.h:93`). `main.cpp:326` sets it to `&ui_task`. MeshUSF needs a small forwarding listener that records into its store and then calls `UITask`, or replaces `UITask` when `MESHUSF_UI` is on.
+- **DMs:** `MyMesh::onMessageRecv` (`MyMesh.cpp:514`) and `onSignedMessageRecv` (`MyMesh.cpp:537`) both call `MyMesh::queueMessage` (`MyMesh.cpp:427`). That function:
+  1. builds the app frame and calls `addToOfflineQueue()` (`MyMesh.cpp:454`), which is the phone queue;
+  2. pushes `PUSH_CODE_MSG_WAITING` if a phone is connected;
+  3. then calls `_listener->onMessageRecv(pkt, from, txt_type, sender_timestamp, text)` (`MyMesh.cpp:462-465`).
+  CLI data and CLI command messages also pass through `queueMessage`. `UITask` filters to `TXT_TYPE_PLAIN` / `TXT_TYPE_SIGNED_PLAIN` (`UITask.cpp:945`), and MeshUSF should do the same.
+- **Channel messages:** `MyMesh::onChannelMessageRecv` (`MyMesh.cpp:545`) queues the app frame (`MyMesh.cpp:570`), then calls `_listener->onChannelMessageRecv(pkt, channel_details, text)` (`MyMesh.cpp:577-585`). The channel index comes from `findChannelIdx` (`MyMesh.cpp:557`) and the name from `getChannel`.
+- **The phone queue fills before the listener runs**, so a MeshUSF listener cannot take anything away from the phone. `OFFLINE_QUEUE_SIZE` is 256 on both envs.
+- **Stock UI handling:** `UITask::onMessageRecv` (`UITask.cpp:943`) and `onChannelMessageRecv` (`UITask.cpp:969`) add a preview, switch to the preview screen, and wake the display only when no phone is connected.
+
+## 6. Send functions the app path uses
+
+- **DM:** `CMD_SEND_TXT_MSG` handler at `MyMesh.cpp:1121`. It calls `BaseChatMesh::sendMessage(recipient, timestamp, attempt, text, expected_ack, est_timeout)` (`src/helpers/BaseChatMesh.h:159`, `BaseChatMesh.cpp:485`). It returns `MSG_SEND_FAILED / SENT_FLOOD / SENT_DIRECT` (`BaseChatMesh.h:14-16`). The recipient is found with `lookupContactByPubKey`.
+- **Channel:** `CMD_SEND_CHANNEL_TXT_MSG` handler at `MyMesh.cpp:1167`. It calls `getChannel(channel_idx, channel)` and then `sendGroupMessage(timestamp, channel.channel, _prefs.node_name, text, len)` (`BaseChatMesh.h:161`).
+- **Advert with location:** `createSelfAdvert(name, lat, lon)` (`BaseChatMesh.h:158`, `BaseChatMesh.cpp:33`), sent with `sendFloodScoped(default_scope, pkt, 0)` (`MyMesh.cpp:1288-1300`). The stock home screen's ADVERT page does the same (`UITask.cpp:720-735`).
+- **Timestamps:** the app supplies them. Local sends should use `getRTCClock()->getCurrentTimeUnique()`, as the CLI-data path does (`MyMesh.cpp:1139`).
+
+## 7. How DM acks are reported
+
+- When the app sends a DM, the handler stores `expected_ack` in `expected_ack_table` (8-entry circular table, `MyMesh.h:261-262`, filled at `MyMesh.cpp:1149-1154`). It also returns the ack hash to the app in `RESP_CODE_SENT` (`MyMesh.cpp:1156-1159`).
+- When an ack arrives, `BaseChatMesh` calls `MyMesh::processAck` (`MyMesh.cpp:404`, called from `BaseChatMesh.cpp:374,385`). It:
+  1. **always calls `_listener->onACKRecv(ack_crc)` first** (`MyMesh.cpp:405-409`);
+  2. then, if the hash is in `expected_ack_table`, sends `PUSH_CODE_SEND_CONFIRMED` with the round-trip time to the app (`MyMesh.cpp:410-422`).
+- **For Phase 3 "Delivered":** MeshUSF calls `sendMessage()`, keeps the `expected_ack` it gets back, and matches it in its own `onACKRecv`. It does not need to touch `expected_ack_table`, so the app's ack tracking stays exactly as stock. The same ack can arrive more than once (comment at `MyMesh.cpp:418`).
+- Channel messages have no ack.
+
+## 8. Advert lat/lon
+
+- The live values are `sensors.node_lat` / `sensors.node_lon` (`src/helpers/SensorManager.h:14`: "modify these, if you want to affect Advert location").
+- At boot they are loaded from prefs (`MyMesh.cpp:967-969`).
+- **From the phone:** `CMD_SET_ADVERT_LATLON` (`MyMesh.cpp:1257-1270`) sets them and calls `savePrefs()`.
+- **From GPS:** `EnvironmentSensorManager::loop()` overwrites them on each valid fix (`src/helpers/sensors/EnvironmentSensorManager.cpp:738-743`).
+- `MyMesh::savePrefs()` copies them back into `_prefs` before writing (`MyMesh.h:104-107`).
+- Whether adverts include location is set by `_prefs.advert_loc_policy` (`ADVERT_LOC_NONE` sends no location, `MyMesh.cpp:1290`).
+- **There is no companion serial CLI command to set lat/lon.** `MyMesh::handleCommand` (`MyMesh.cpp:2070`) has no `set lat` / `set lon`. Those commands exist only in `src/helpers/CommonCLI.cpp:537-545`, which repeaters and room servers use. See Open questions.
+
+## 9. GPS
+
+- **V3:** no GPS on the board. The base env defines `PIN_GPS_RX/TX/EN` (`variants/heltec_v3/platformio.ini:30-32`) for an external module, but the companion env does not set `ENV_INCLUDE_GPS`. `sensors` is built without a location provider (`variants/heltec_v3/target.cpp:23-25`). MeshUSF uses the saved-location path.
+- **T114:** `ENV_INCLUDE_GPS=1` in the companion env. `NmeaGpsDriver gps_driver(Serial1)` plus `MicroNMEALocationProvider nmea` are passed to `EnvironmentSensorManager` (`variants/heltec_t114/target.cpp:23-27`). Pins: `GPS_EN 21`, `GPS_RESET 38`, `PIN_GPS_RX 39` (to GPS), `PIN_GPS_TX 37` (to CPU) (`variants/heltec_t114/variant.h:127-132`). `T114Board` drives `GPS_EN` low at power-off (`T114Board.cpp:16-18`).
+- **GPS on/off:** `EnvironmentSensorManager::start_gps/stop_gps` (`EnvironmentSensorManager.cpp:713-727`), reached through the `"gps"` sensor setting. The stock UI toggles it with `UITask::toggleGPS()`, which also persists `gps_enabled` through `CommonGpsPrefs::setGpsEnabled` and `savePrefs()`. `MyMesh::applyGpsPrefs()` applies the saved state at boot (`main.cpp:320-322`).
+- **Fix data:** `sensors.getLocationProvider()` gives `hasValidFix()` (58), `getLatitude()/getLongitude()` in micro-degrees (53-54), `isGpsOn()` (94) in `src/helpers/sensors/LocationProvider.h`. The serial CLI already has GPS commands (`CommonGpsPrefs::handleCommand`, reached from `MyMesh.cpp:2085`).
+
+## 10. Prefs persistence
+
+- **Object:** `NodePrefs` (`src/helpers/CompanionNodePrefs.h:15`), a `ConfigSerializer` (`src/helpers/ConfigSerializer.h:17`). Fields are declared with `def("key", field)` in `structure()` (`CompanionNodePrefs.h:284-300`). Nested groups are sub-serializers, for example `UI_Prefs` (`CompanionNodePrefs.h:262-281`, only when `DISPLAY_CLASS` is set).
+- **File:** `/prefs.json`, written by `DataStore::savePrefs` (`examples/companion_radio/DataStore.cpp:249`) and read by `DataStore::loadPrefs` (`DataStore.cpp:192`). It is keyed JSON, so adding a new key or sub-object does not break older files. There is a legacy binary `/new_prefs` migration path (`DataStore.cpp:199-205`).
+- **Save trigger:** `MyMesh::savePrefs()` (`MyMesh.h:104`), called after any setting change.
+- **Generic key/value slot:** `NodePrefs::custom` is a `KeyValueStore` (`src/helpers/KeyValueStore.h:5`, `setByKey/getByKey`), already persisted. It could hold MeshUSF settings without adding fields to `NodePrefs`.
+- **Phase 5 options:** (a) a `MeshUSF_Prefs` sub-serializer registered under `MESHUSF_UI`, which is one guarded `def("musf", ...)` line in `CompanionNodePrefs.h`; or (b) the `custom` key/value store. Both use MeshCore's own pattern, and prefs are not part of the BLE protocol.
+
+## 11. Main loop and serial
+
+- `setup()` is at `examples/companion_radio/main.cpp:139`, and `ui_task.begin()` plus `setListener` at `main.cpp:325-326`.
+- `loop()` is at `main.cpp:355`: `loopCore()` (mesh, interfaces, sensors), then `ui_task.loop()`, `rtc_clock.tick()`, `board.loop()`, then nRF sleep when idle.
+- **USB serial on BLE builds:** the phone talks over BLE, so `Serial` (USB) is free in normal operation. It is used for debug output (`BLE_DEBUG_LOGGING=1` on the V3). The companion text CLI on `Serial` runs **only in CLI Rescue mode**, entered by a long press in the first 8 s (`UITask.cpp:1304` → `MyMesh::enterCLIRescue`, `MyMesh.cpp:2064`). In that mode the BLE interface is not serviced (`MyMesh::loop`, `MyMesh.cpp:2594-2606`).
+- **Implication for Phase 1:** a MeshUSF serial dump command should read `Serial` itself, in normal mode, from a `meshusf/` poll function. It must not collide with the rescue CLI.
+
+## 12. Memory
+
+- Stock code uses `new` only at startup (`UITask::begin`, `UITask.cpp:903-905`). MeshUSF must follow the same rule.
+- The offline queue is `Frame offline_queue[OFFLINE_QUEUE_SIZE]` (`MyMesh.h:254`), 256 entries on both envs. It is the largest RAM user on the T114.
+- A 50-message ring buffer at about 200 bytes per entry is about 10 KB. That is about 12% of the T114's 87 KB of free static RAM (baseline table below). The static figure does not include heap or stack, so keep MeshUSF buffers small and report the change after every build.
+
+## 13. Baseline builds (stock, companion-v1.19.0)
+
+| Env | RAM used | Flash used | Date |
+|---|---|---|---|
+| `Heltec_v3_companion_radio_ble` | 195,092 / 327,680 B (59.5%), 132,588 B free | 1,680,097 / 3,342,336 B (50.3%) | 2026-12-17 |
+| `Heltec_t114_companion_radio_ble` | 148,100 / 235,520 B (62.9%), 87,420 B free | 452,304 / 712,704 B (63.5%) | 2026-12-17 |
+
+Hardware check, 2026-12-17: stock V3 firmware flashed; the phone app pairs and the stock screen works. The T114 was built only (no board on hand to flash).
+
+### Build history (MeshUSF envs)
+
+Change is against the previous MeshUSF build (or the stock baseline for Phase 1).
+
+| Phase | Env | RAM used | RAM change | Flash used | Flash change |
+|---|---|---|---|---|---|
+| 1 | `Heltec_v3_meshusf_ble` | 205,724 B (62.8%) | +10,632 | 1,683,057 B (50.4%) | +2,960 |
+| 1 | `Heltec_t114_meshusf_ble` | 158,740 B (67.4%), 76,780 B free | +10,640 | 454,964 B (63.8%) | +2,660 |
+
+| 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,329 B (50.4%) | +1,272 |
+| 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 454,892 B (63.8%) | -72 |
+
+Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
+
+## 14. MeshUSF code map
+
+All files are in `examples/companion_radio/meshusf/` and built only by the MeshUSF envs.
+
+| File | What it does |
+|---|---|
+| `MeshUSF.h/.cpp` | Entry points the hooks call: `meshusf::begin()`, `meshusf::loop()`, `meshusf::store()`. Owns all MeshUSF state as static objects. |
+| `Config.h` | Every UI timing and layout constant: `SELECT_HOLD_MS` (1000), `BACK_HOLD_MS` (2000), cancel window, screen timeouts, 128x64 row positions. |
+| `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery, power off. Move to a new board by changing this file. |
+| `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
+| `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
+| `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
+| `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
+| `SerialConsole.h/.cpp` | `musf dump / fill / clear / help` on USB serial. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
+| `test/gestures_test.cpp` | Host-side test of `Gestures` (run command at the top of the file). Not compiled into firmware. |
+
+Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
+
+- `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
+- `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
+
+What MeshUSF took over from the stock `UITask` (so nothing is lost when it is replaced):
+
+- `user_btn.begin()` (in `hw::begin`).
+- Low-battery shutdown under `AUTO_SHUTDOWN_MILLIVOLTS` (V3: 3400 mV), now without the stock blocking `delay(3000)`.
+- Holding to 2 s on the boot screen or Home in the first 8 s opens CLI Rescue.
+- Showing the BLE PIN (Home footer and boot screen).
+- First press only wakes the screen.
+
+Not carried over: the stock home pages (radio info, recent adverts, discovery, GPS page, Shutdown page) and the buzzer toggle (neither board has a buzzer). The stock `ui_task` object is still constructed by the board's `target.cpp` but never started.
+
+Known limits:
+
+- Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
+- Channel sender split: a sender name that itself contains `": "` is split at the first one.
+- Opening the V3's USB serial port from macOS restarts the ESP32-S3 (seen as `rst:0x1 (POWERON)`), which empties the RAM store, even with DTR and RTS held off. For bench tests, connect first and keep the port open, then send messages and run `musf dump`.
+
+## 15. Open questions (do not guess, ask)
+
+1. **Setting a saved location without a phone.** PLAN.md Phase 4 says the saved lat/lon can be "set from the phone app or serial CLI", but the companion CLI has no `set lat` / `set lon` (section 8). Options: phone app only, or add a MeshUSF serial command that sets `sensors.node_lat/lon` and calls `savePrefs()`.
+2. **T114 pin 37.** The stock T114 env sets `SX126X_POWER_EN=37` (`variants/heltec_t114/platformio.ini:26`), and `T114Board` drives it as an output, HIGH (`T114Board.cpp:51-57`). The same env and `variant.h:132` also use 37 as `PIN_GPS_TX` (GPS to CPU). Check this against the Heltec T114 schematic and a real GPS fix before Phase 4.
+3. ~~Replace or wrap the stock UI?~~ Decided in Phase 2: MeshUSF replaces `UITask` (section 14).
+4. **Powering off without a switch.** The stock UI had a Shutdown page (`board.powerOff()`); MeshUSF has no power-off item, because the UI spec does not list one. If the T114 units have no power switch, volunteers may need a way to turn the radio off.
