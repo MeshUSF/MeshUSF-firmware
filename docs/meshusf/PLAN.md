@@ -82,8 +82,8 @@ Recorded 2026-12-17.
 17. ~~**Double-click window is 200 ms** (`DOUBLE_CLICK_MS`), shortened from the spec's "about 350 ms" after the V3 test, so fast taps in Chat are less likely to open a message. Trial value: confirm on hardware, and again with gloves.~~ *(Superseded by 18.)*
 18. **Two-stage hold replaces double click and long press** (decided after the V3 test, so fast tapping can never select by accident). Gestures are now:
     - **Tap** (let go before 1 s): next item. Reported the moment the button is released.
-    - **Hold 1 s, then let go:** select (`SELECT_HOLD_MS` = 1000). The bottom line shows "Hold: Open" while the bar fills, then "Let go: Open".
-    - **Keep holding to 2 s:** back (`BACK_HOLD_MS` = 2000): Home from any menu, and from an open message. Once the first stage is ready, the top line says "Keep holding: Home". Fires while still held.
+    - **Hold 1 s, then let go:** select (`SELECT_HOLD_MS` = 1000). While the bar fills, the bottom line shows just "Open" (or Send, Change, More, Chat) next to it.
+    - **Keep holding to 2 s:** back (`BACK_HOLD_MS` = 2000): Home from any menu, and from an open message. At 1 s the bottom label goes away, the bar refills toward back, and the top line says "Keep holding: Home". Fires while still held. Where there is no back (Home), the label stays, inverted, because nothing switches.
     - On Home and the boot screen there is no back, so holding past 1 s and letting go at any point selects. The exception is the first 8 s after power-on, when holding to 2 s opens recovery mode (CLI Rescue), as in item 11.
     - The cancel window is unchanged: any press cancels it.
     This replaces the original spec's "Long press (about 0.7 s)" and "Double click (about 350 ms)". The user card (Phase 7) must describe tap, hold-and-let-go, and keep-holding.

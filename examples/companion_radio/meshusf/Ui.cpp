@@ -571,34 +571,38 @@ void Ui::drawBar(DisplayDriver& d, float fraction) {
   if (fw > 0) d.fillRect(2, FILL_BAR_Y + 2, fw, FILL_BAR_H - 4);
 }
 
-// Bottom line while the button is held: what letting go will do, and a bar.
-//   stage 1: "Hold: Open"    bar fills toward select (1 s)
-//   stage 2: "Let go: Open"  (inverted) bar refills toward back (2 s), and the header
-//            says "Keep holding: Home" so the second stage is never a surprise.
+// Bottom line while the button is held (simplified after the V3 test):
+//   stage 1: "Open" and a bar filling toward select (1 s).
+//   stage 2: the label goes; the bar refills toward back (2 s) and the top line says
+//            "Keep holding: Home". Where there is no back (Home), "Open" stays, inverted,
+//            because nothing switches.
 void Ui::drawHoldOverlay(DisplayDriver& d, const HoldState& h, uint32_t now) {
   const char* sel = selectLabel();
   const char* back = backLabel(now);
   int w = d.width();
 
-  char text[24];
-  if (h.stage == 1) snprintf(text, sizeof(text), sel ? "Hold: %s" : "Hold", sel ? sel : "");
-  else snprintf(text, sizeof(text), sel ? "Let go: %s" : "Keep holding", sel ? sel : "");
+  const char* text = "";
+  if (h.stage == 1 || !back) text = sel ? sel : "";
 
   d.setColor(UIColor::window_bkg);
   d.fillRect(0, FOOTER_Y, w, d.height() - FOOTER_Y);   // clear the bottom line
-  int tw = d.getTextWidth(text) + 4;
-  if (h.stage == 2 && sel) {                             // ready: inverted label
-    d.setColor(UIColor::primary_txt);
-    d.fillRect(0, FOOTER_Y, tw, d.height() - FOOTER_Y);
-    d.setColor(UIColor::window_bkg);
-  } else {
-    d.setColor(UIColor::primary_txt);
+  int tw = 0;
+  if (text[0]) {
+    tw = d.getTextWidth(text) + 4;
+    if (h.stage == 2) {                                  // ready, nothing to switch to: inverted
+      d.setColor(UIColor::primary_txt);
+      d.fillRect(0, FOOTER_Y, tw, d.height() - FOOTER_Y);
+      d.setColor(UIColor::window_bkg);
+    } else {
+      d.setColor(UIColor::primary_txt);
+    }
+    d.setCursor(2, FOOTER_Y);
+    d.print(text);
+    tw += 3;
   }
-  d.setCursor(2, FOOTER_Y);
-  d.print(text);
 
   d.setColor(UIColor::primary_txt);
-  int bx = tw + 3;
+  int bx = tw;
   int bw = w - bx;
   if (bw > 8) {
     d.drawRect(bx, FOOTER_Y, bw, d.height() - FOOTER_Y);
