@@ -93,7 +93,7 @@ void Ui::loop() {
   }
 }
 
-void Ui::onMessageStored() {
+void Ui::onMessageAdded(bool incoming) {
   uint32_t now = millis();
 
   // Keep the open message on screen: every new message pushes older ones down one index.
@@ -101,6 +101,8 @@ void Ui::onMessageStored() {
     _open_idx++;
     if (_open_idx >= _store->count()) goHome();   // it was the oldest and got overwritten
   }
+  _dirty = true;
+  if (!incoming) return;   // our own message: no wake, no "New:"
 
   const StoredMsg* m = _store->get(0);
   if (m) {
@@ -110,7 +112,6 @@ void Ui::onMessageStored() {
   }
 
   if (_screen != Screen::LOW_BATTERY) wakeScreen(now, MESSAGE_WAKE_MS);
-  _dirty = true;
 }
 
 // ---------------------------------------------------------------- input
@@ -695,7 +696,14 @@ void Ui::drawChatText(DisplayDriver& d, uint32_t now) {
   if (m->recv_ts != 0 && rtc_now >= m->recv_ts) formatAge(rtc_now - m->recv_ts, age, sizeof(age));
   char right[24];
   snprintf(right, sizeof(right), "%s %s", where, age);
-  drawHeader(d, m->sender[0] ? m->sender : "Unknown", right);
+  char who[MSG_SENDER_LEN + 8];
+  if (m->outgoing) {
+    if (m->kind == MsgKind::CHANNEL) snprintf(who, sizeof(who), "Me");
+    else snprintf(who, sizeof(who), "Me > %s", m->sender);
+  } else {
+    snprintf(who, sizeof(who), "%s", m->sender[0] ? m->sender : "Unknown");
+  }
+  drawHeader(d, who, right);
 
   if (_wrap_dirty) wrapOpenMessage(d);
 
@@ -801,9 +809,14 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       static const char* const names[HOME_ITEMS] = { "Chat", "Send", "Location", "Settings" };
       // "New" means arrived since Chat was last opened. (Each message's own * marker
       // stays until that message is opened.)
-      uint32_t fresh = _store->totalAdded() - _chat_seen_added;
-      if (fresh > (uint32_t)_store->count()) fresh = _store->count();
-      if (i == 0 && fresh > 0) snprintf(buf, len, "Chat (%lu new)", (unsigned long)fresh);
+      uint32_t added = _store->totalAdded() - _chat_seen_added;
+      if (added > (uint32_t)_store->count()) added = _store->count();
+      int fresh = 0;
+      for (uint32_t k = 0; k < added; k++) {   // your own messages are never "new"
+        const StoredMsg* m = _store->get((int)k);
+        if (m && !m->outgoing) fresh++;
+      }
+      if (i == 0 && fresh > 0) snprintf(buf, len, "Chat (%d new)", fresh);
       else snprintf(buf, len, "%s", names[i]);
       break;
     }
@@ -812,8 +825,13 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
       if (i < on_page) {
         const StoredMsg* m = _store->get(_chat_page + i);
-        if (m) snprintf(buf, len, "%c%s%s%s", m->read ? ' ' : '*', m->sender,
-                        m->sender[0] ? ": " : "", m->text);
+        if (m && m->outgoing) {          // yours: ">" marker and "Me" (">Me>Bob" for a DM)
+          if (m->kind == MsgKind::CHANNEL) snprintf(buf, len, ">Me: %s", m->text);
+          else snprintf(buf, len, ">Me>%s: %s", m->sender, m->text);
+        } else if (m) {                  // received: "*" while unread
+          snprintf(buf, len, "%c%s%s%s", m->read ? ' ' : '*', m->sender,
+                   m->sender[0] ? ": " : "", m->text);
+        }
       } else {
         snprintf(buf, len, "Load more: next %d", CHAT_PAGE_SIZE);
       }

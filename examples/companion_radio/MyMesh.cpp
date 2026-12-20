@@ -1,4 +1,7 @@
 #include "MyMesh.h"
+#ifdef MESHUSF_UI  // MESHUSF
+  #include "meshusf/MeshUSF.h"
+#endif
 
 #include <Arduino.h> // needed for PlatformIO
 #ifdef ENABLE_WIFI_INTERFACE
@@ -1197,6 +1200,11 @@ void MyMesh::handleCmdFrame(size_t len) {
         memcpy(&out_frame[2], &expected_ack, 4);
         memcpy(&out_frame[6], &est_timeout, 4);
         _serial->writeFrame(out_frame, 10);
+#ifdef MESHUSF_UI  // MESHUSF: show DMs sent from the phone app in the radio's Chat too
+        if (txt_type == TXT_TYPE_PLAIN) {
+          meshusf::onPhoneSentDirect(recipient->name, recipient->type == ADV_TYPE_ROOM, msg_timestamp, text);
+        }
+#endif
       }
     } else {
       writeErrFrame(recipient == NULL
@@ -1221,6 +1229,9 @@ void MyMesh::handleCmdFrame(size_t len) {
       bool success = getChannel(channel_idx, channel);
       if (success && sendGroupMessage(msg_timestamp, channel.channel, _prefs.node_name, text, len - i)) {
         writeOKFrame();
+#ifdef MESHUSF_UI  // MESHUSF: show channel messages sent from the phone app in the radio's Chat too
+        meshusf::onPhoneSentChannel(channel_idx, msg_timestamp, text, len - i);
+#endif
       } else {
         writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
       }

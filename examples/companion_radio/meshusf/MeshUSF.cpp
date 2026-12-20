@@ -6,6 +6,7 @@
 #include "SerialConsole.h"
 #include "Send.h"
 #include "Ui.h"
+#include <string.h>
 
 namespace meshusf {
 
@@ -16,7 +17,7 @@ static SerialConsole g_console(g_store);
 static Ui g_ui;
 static MyMesh* g_mesh = NULL;
 
-static void onStored() { g_ui.onMessageStored(); }
+static void onStored() { g_ui.onMessageAdded(true); }   // a received message
 
 void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_link) {
   g_mesh = &mesh;
@@ -38,5 +39,27 @@ void loop() {
 }
 
 MessageStore& store() { return g_store; }
+
+void recordOutgoing(MsgKind kind, uint8_t channel_idx, uint32_t timestamp, const char* to,
+                    const char* text) {
+  uint32_t now = g_mesh ? g_mesh->getRTCClock()->getCurrentTime() : 0;
+  g_store.add(kind, channel_idx, timestamp, now, to, text, true);
+  g_ui.onMessageAdded(false);
+}
+
+void onPhoneSentChannel(uint8_t channel_idx, uint32_t timestamp, const char* text, int len) {
+  char buf[MSG_TEXT_LEN];
+  copyUtf8(buf, sizeof(buf), text, len);
+  recordOutgoing(MsgKind::CHANNEL, channel_idx, timestamp, "", buf);
+}
+
+void onPhoneSentDirect(const char* to_name, bool to_room, uint32_t timestamp, const char* text) {
+  // The app resends an unacknowledged DM with the same timestamp; keep only the first.
+  for (int i = 0; i < g_store.count() && i < 10; i++) {
+    const StoredMsg* m = g_store.get(i);
+    if (m->outgoing && m->sender_ts == timestamp && strcmp(m->text, text) == 0) return;
+  }
+  recordOutgoing(to_room ? MsgKind::ROOM : MsgKind::DM, NO_CHANNEL, timestamp, to_name, text);
+}
 
 }  // namespace meshusf

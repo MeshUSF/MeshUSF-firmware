@@ -95,8 +95,9 @@ void SerialConsole::formatDumpLine(int i) {
     snprintf(where, sizeof(where), "%s", m->kind == MsgKind::ROOM ? "ROOM" : "DM");
   }
 
-  int n = snprintf(_out, OUT_LEN, "musf: #%d %s %s from \"%s\" sent %lu rx %lu | ",
-                   i + 1, m->read ? "read" : "new ", where, m->sender,
+  int n = snprintf(_out, OUT_LEN, "musf: #%d %s %s %s \"%s\" sent %lu rx %lu | ",
+                   i + 1, m->outgoing ? "mine" : (m->read ? "read" : "new "), where,
+                   m->outgoing ? "to" : "from", m->outgoing && !m->sender[0] ? "channel" : m->sender,
                    (unsigned long)m->sender_ts, (unsigned long)m->recv_ts);
   if (n < 0) n = 0;
   if (n > OUT_LEN - 3) n = OUT_LEN - 3;

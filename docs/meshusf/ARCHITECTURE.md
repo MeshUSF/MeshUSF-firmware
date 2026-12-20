@@ -147,10 +147,10 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 
 | 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,329 B (50.4%) | +1,272 |
 | 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 454,892 B (63.8%) | -72 |
-| 3 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +8 | 1,685,073 B (50.4%) | +744 |
-| 3 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +0 | 454,988 B (63.8%) | +96 |
+| 3 | `Heltec_v3_meshusf_ble` | 206,828 B (63.1%) | +208 | 1,685,625 B (50.4%) | +1,296 |
+| 3 | `Heltec_t114_meshusf_ble` | 159,852 B (67.9%), 75,668 B free | +200 | 455,996 B (64.0%) | +1,104 |
 
-Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
+Phase 3 adds 200 B RAM for the per-message "outgoing" flag (StoredMsg grows from 204 to 208 bytes with padding). Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
 ## 14. MeshUSF code map
 
@@ -165,7 +165,7 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 | `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
 | `CannedCodes.h` | **The file the PD edits**: the 5 code texts, fixed order, with build-time checks (count, non-empty, length <= 100). |
 | `Send.h/.cpp` | Transmit path. `sendChannelText()` calls `BaseChatMesh::sendGroupMessage` exactly as the phone app path does (MyMesh `CMD_SEND_CHANNEL_TXT_MSG`), with the radio's own unique timestamp. No phone needed. |
-| `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
+| `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer, received and own (`outgoing`) messages in arrival order. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
 | `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
 | `SerialConsole.h/.cpp` | `musf dump / fill / clear / help` on USB serial. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
 | `test/gestures_test.cpp` | Host-side test of `Gestures` (run command at the top of the file). Not compiled into firmware. |
@@ -174,6 +174,7 @@ Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
 
 - `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
 - `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
+- `examples/companion_radio/MyMesh.cpp`: includes `meshusf/MeshUSF.h`; after a successful phone-app send, `CMD_SEND_TXT_MSG` (plain text) calls `meshusf::onPhoneSentDirect()` and `CMD_SEND_CHANNEL_TXT_MSG` calls `meshusf::onPhoneSentChannel()`, so messages typed in the app also show in the radio's Chat as yours. App resends of the same DM (same timestamp and text) are stored once.
 - `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built exactly like `onChannelMessageRecv()` builds a received one (same frame, SNR 0, path_len 0). V3 frames set byte 3 (reserved2) to `0x80` = "sent by this radio" (`MESHUSF_FLAG_SENT_BY_THIS_RADIO`), which the MeshUSF client uses to show the copy as sent from your device. Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. PLAN.md Addendum 21-22.
 
 What MeshUSF took over from the stock `UITask` (so nothing is lost when it is replaced):

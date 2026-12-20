@@ -26,13 +26,14 @@ void MessageStore::clear() {
 }
 
 void MessageStore::add(MsgKind kind, uint8_t channel_idx, uint32_t sender_ts, uint32_t recv_ts,
-                       const char* sender, const char* text) {
+                       const char* sender, const char* text, bool outgoing) {
   StoredMsg& m = _msgs[_next];
   m.sender_ts = sender_ts;
   m.recv_ts = recv_ts;
   m.kind = kind;
   m.channel_idx = (kind == MsgKind::CHANNEL) ? channel_idx : NO_CHANNEL;
-  m.read = false;
+  m.read = outgoing;
+  m.outgoing = outgoing;
   copyUtf8(m.sender, sizeof(m.sender), sender);
   copyUtf8(m.text, sizeof(m.text), text);
 

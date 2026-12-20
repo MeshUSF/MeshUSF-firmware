@@ -37,8 +37,9 @@ public:
   void begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin, const char* version);
   void loop();
 
-  // Called by the listener right after a received message is stored.
-  void onMessageStored();
+  // Called right after a message is added to the store: incoming = received (wakes the
+  // screen, shows "New:"), otherwise one of this node's own messages (just redraws).
+  void onMessageAdded(bool incoming);
 
   const UiSettings& settings() const { return _settings; }
 

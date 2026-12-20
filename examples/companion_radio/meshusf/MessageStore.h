@@ -29,7 +29,9 @@ struct StoredMsg {
   MsgKind kind;
   uint8_t channel_idx;          // CHANNEL only: index at receive time, else NO_CHANNEL
   bool read;
-  char sender[MSG_SENDER_LEN];  // contact name (DM/ROOM) or name before "Name: " (CHANNEL)
+  bool outgoing;                // sent by this node (from the phone app or the radio itself)
+  char sender[MSG_SENDER_LEN];  // received: contact name (DM/ROOM) or name before "Name: "
+                                // (CHANNEL). outgoing: the DM/ROOM recipient, "" for CHANNEL
   char text[MSG_TEXT_LEN];
 };
 
@@ -43,8 +45,9 @@ public:
   MessageStore() : _added(0) { clear(); }
 
   void clear();
+  // outgoing messages are stored already read: they never count as unread.
   void add(MsgKind kind, uint8_t channel_idx, uint32_t sender_ts, uint32_t recv_ts,
-           const char* sender, const char* text);
+           const char* sender, const char* text, bool outgoing = false);
 
   int count() const { return _count; }
   int unreadCount() const;
