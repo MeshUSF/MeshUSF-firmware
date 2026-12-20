@@ -174,7 +174,7 @@ Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
 
 - `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
 - `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
-- `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built exactly like `onChannelMessageRecv()` builds a received one (same frame, SNR 0, path_len 0). Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. Trial (PLAN.md Addendum 21).
+- `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built exactly like `onChannelMessageRecv()` builds a received one (same frame, SNR 0, path_len 0). V3 frames set byte 3 (reserved2) to `0x80` = "sent by this radio" (`MESHUSF_FLAG_SENT_BY_THIS_RADIO`), which the MeshUSF client uses to show the copy as sent from your device. Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. PLAN.md Addendum 21-22.
 
 What MeshUSF took over from the stock `UITask` (so nothing is lost when it is replaced):
 

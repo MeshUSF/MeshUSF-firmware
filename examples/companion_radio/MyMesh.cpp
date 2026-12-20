@@ -586,16 +586,20 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
 }
 
 #ifdef MESHUSF_UI  // MESHUSF: copy of a radio-sent channel message for the phone app
-// Same frame as onChannelMessageRecv() above, so the app sees nothing new: `text` is the
-// full "<name>: <message>" as sent on air. SNR 0 and path_len 0, since this radio sent it.
-// The listener is not called: MeshUSF already knows it sent this.
+// Same frame as onChannelMessageRecv() above: `text` is the full "<name>: <message>" as sent
+// on air, SNR 0 and path_len 0. The listener is not called: MeshUSF already knows it sent this.
+//
+// V3 frames carry a tag so the MeshUSF client can show the copy as sent from this device:
+// reserved2 (byte 3) bit 7 = "sent by this radio". Stock firmware always sends 0 there, and
+// apps that do not know the flag ignore that byte. Older (v2) frames have no spare byte.
+#define MESHUSF_FLAG_SENT_BY_THIS_RADIO  0x80
 void MyMesh::queueSentChannelCopy(uint8_t channel_idx, uint32_t timestamp, const char* text) {
   int i = 0;
   if (app_target_ver >= 3) {
     out_frame[i++] = RESP_CODE_CHANNEL_MSG_RECV_V3;
     out_frame[i++] = 0; // SNR
-    out_frame[i++] = 0; // reserved1
-    out_frame[i++] = 0; // reserved2
+    out_frame[i++] = 0; // reserved1 (read by some apps as flags; bit 0 = path included)
+    out_frame[i++] = MESHUSF_FLAG_SENT_BY_THIS_RADIO; // reserved2: MeshUSF tag
   } else {
     out_frame[i++] = RESP_CODE_CHANNEL_MSG_RECV;
   }
