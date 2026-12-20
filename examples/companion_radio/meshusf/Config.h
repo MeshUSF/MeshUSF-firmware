@@ -21,6 +21,12 @@ constexpr uint32_t SPLASH_MS         = 2500;  // boot screen
 constexpr uint32_t RECOVERY_WINDOW_MS = 8000; // long press this soon after boot opens recovery mode (stock behaviour)
 constexpr uint32_t STATUS_POLL_MS    = 500;   // how often to check phone connection for the Home footer
 
+// --- Phone app ---
+// true: after the radio sends a code, the phone app also gets a copy, so it shows in that
+// channel's history under this radio's name. false: only other radios see it.
+// (Trial, PLAN.md Addendum 21.)
+constexpr bool COPY_SENT_TO_PHONE = true;
+
 // --- Chat ---
 constexpr int CHAT_PAGE_SIZE = 5;             // messages per Chat page before "Load more"
 

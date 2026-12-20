@@ -92,3 +92,4 @@ Recorded 2026-12-17.
 
 19. **Codes go to the default channel only.** The UI has no way to pick a direct-message recipient, so "Delivered" for DMs is not built yet; channel sends show "Sent" (channel messages have no acknowledgement). A DM option (per-code destination in `CannedCodes.h`, or replying to an open message) can be added later.
 20. **Send rows show the code text** ("1 Help needed") rather than "Code 1". The order is fixed by `CannedCodes.h` and never re-sorted.
+21. **Trial: radio-sent codes also show in the sending radio's phone app.** The companion protocol has no "sent by the radio" frame, so after sending, the radio queues a copy for its phone in the existing received-channel-message frame, with the same "<node name>: <text>" that went on air. How the app styles it (as "mine" or as incoming with this node's name) is up to the app. Switch: `COPY_SENT_TO_PHONE` in `Config.h`. To be kept or removed after the phone test.

@@ -1,5 +1,7 @@
 #include "Send.h"
+#include "Config.h"
 #include "../MyMesh.h"
+#include <stdio.h>
 #include <string.h>
 
 namespace meshusf {
@@ -19,7 +21,16 @@ SendResult sendChannelText(int channel_idx, const char* text) {
   uint32_t timestamp = g_mesh->getRTCClock()->getCurrentTimeUnique();
   bool ok = g_mesh->sendGroupMessage(timestamp, ch.channel, g_mesh->getNodeName(),
                                      text, (int)strlen(text));
-  return ok ? SendResult::SENT : SendResult::FAILED;
+  if (!ok) return SendResult::FAILED;
+
+  if (COPY_SENT_TO_PHONE) {
+    // The phone app only lists messages typed in the app, so hand it a copy of exactly
+    // what went on air: "<name>: <text>", cut to MAX_TEXT_LEN like sendGroupMessage does.
+    char full[MAX_TEXT_LEN + 1];
+    snprintf(full, sizeof(full), "%s: %s", g_mesh->getNodeName(), text);
+    g_mesh->queueSentChannelCopy((uint8_t)channel_idx, timestamp, full);
+  }
+  return SendResult::SENT;
 }
 
 }  // namespace meshusf

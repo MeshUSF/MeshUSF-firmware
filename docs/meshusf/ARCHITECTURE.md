@@ -147,8 +147,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 
 | 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,329 B (50.4%) | +1,272 |
 | 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 454,892 B (63.8%) | -72 |
-| 3 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +8 | 1,684,781 B (50.4%) | +452 |
-| 3 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +0 | 454,892 B (63.8%) | +0 (rounding; send code is linked) |
+| 3 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +8 | 1,685,073 B (50.4%) | +744 |
+| 3 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +0 | 454,988 B (63.8%) | +96 |
 
 Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -174,6 +174,7 @@ Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
 
 - `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
 - `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
+- `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built exactly like `onChannelMessageRecv()` builds a received one (same frame, SNR 0, path_len 0). Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. Trial (PLAN.md Addendum 21).
 
 What MeshUSF took over from the stock `UITask` (so nothing is lost when it is replaced):
 
@@ -189,7 +190,7 @@ Known limits:
 
 - Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
 - Channel sender split: a sender name that itself contains `": "` is split at the first one.
-- Messages the radio sends itself (canned codes) do not appear in the phone app's chat history: the app only records messages it sent. The packets on air are identical. To look at in Phase 5 (phone coexistence).
+- Messages the radio sends itself (canned codes) would not appear in the phone app's chat history, because the app only records messages it sent. Trial fix: `COPY_SENT_TO_PHONE` hands the phone a copy in the received-channel-message frame (see hooks above). How the app styles that copy is up to the app.
 - Opening the V3's USB serial port from macOS restarts the ESP32-S3 (seen as `rst:0x1 (POWERON)`), which empties the RAM store, even with DTR and RTS held off. For bench tests, connect first and keep the port open, then send messages and run `musf dump`.
 
 ## 15. Open questions (do not guess, ask)
