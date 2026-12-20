@@ -9,8 +9,8 @@
 // (PLAN.md Addendum 18, replacing double click after the V3 test).
 //
 // Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).
-// Location still ends with "Test only, not sent" until Phase 4. Settings change in RAM
-// only until Phase 5 saves them.
+// Location posts "POS lat,lon" from GPS, the phone's location, or the saved one (Phase 4).
+// Settings change in RAM only until Phase 5 saves them.
 
 #include <stdint.h>
 #include <helpers/BaseChatMesh.h>
@@ -108,6 +108,7 @@ private:
   bool _phone_connected = false;
   uint32_t _next_batt_check = 0;
   uint32_t _shutdown_at = 0;
+  uint32_t _next_auto_location = 0;   // Location > Auto: next send time
 
   // Input
   void handleGesture(Gesture g, uint32_t now);

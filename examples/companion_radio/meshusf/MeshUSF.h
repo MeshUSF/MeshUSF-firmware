@@ -37,6 +37,10 @@ MessageStore& store();
 void onPhoneSentChannel(uint8_t channel_idx, uint32_t timestamp, const char* text, int len);
 void onPhoneSentDirect(const char* to_name, bool to_room, uint32_t timestamp, const char* text);
 
+// Called from MyMesh after the phone app sets this radio's location (CMD_SET_ADVERT_LATLON),
+// so Location knows the stored position came from the phone (Location.cpp).
+void onPhoneSetLocation();
+
 // MeshUSF-internal: store one of this node's own messages and refresh the screen
 // (no wake, no "New:"). `to` is the DM/room recipient, or "" for a channel.
 void recordOutgoing(MsgKind kind, uint8_t channel_idx, uint32_t timestamp, const char* to,

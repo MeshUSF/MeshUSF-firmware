@@ -1316,6 +1316,9 @@ void MyMesh::handleCmdFrame(size_t len) {
       sensors.node_lon = ((double)lon) / 1000000.0;
       savePrefs();
       writeOKFrame();
+#ifdef MESHUSF_UI  // MESHUSF: remember this location came from the phone (Location "Send now")
+      meshusf::onPhoneSetLocation();
+#endif
     } else {
       writeErrFrame(ERR_CODE_ILLEGAL_ARG); // invalid geo coordinate
     }

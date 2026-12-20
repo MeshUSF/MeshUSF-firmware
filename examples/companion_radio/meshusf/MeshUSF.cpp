@@ -5,6 +5,7 @@
 #include "StoreListener.h"
 #include "SerialConsole.h"
 #include "Send.h"
+#include "Location.h"
 #include "Ui.h"
 #include <string.h>
 
@@ -23,6 +24,7 @@ void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_lin
   g_mesh = &mesh;
   hw::begin(display, phone_link);
   sendBegin(&mesh);
+  locationBegin(&mesh);
   g_listener.begin(&mesh, onStored);
   g_console.begin(&mesh);
   g_ui.begin(&g_store, &mesh, mesh.getBLEPin(), FIRMWARE_VERSION);

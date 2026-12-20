@@ -2,6 +2,7 @@
 #include "BoardAdapter.h"
 #include "CannedCodes.h"
 #include "Send.h"
+#include "Location.h"
 #include <Arduino.h>
 #include <helpers/ui/DisplayDriver.h>
 #include <stdio.h>
@@ -338,11 +339,17 @@ void Ui::runAction(uint32_t now) {
       }
       break;
     }
-    case Action::LOCATION_SEND:   // Phase 4 sends for real
-      showResult("Test only", "Location not sent", now);
+    case Action::LOCATION_SEND: {   // GPS, else phone, else saved location
+      Position used;
+      SendResult r = sendPosition(_settings.default_channel, used);
+      if (r == SendResult::SENT) showResult("Sent", sourceLabel(used.source), now);
+      else if (r == SendResult::NO_LOCATION) showResult("Not sent", "No location set", now);
+      else showResult("Not sent", r == SendResult::NO_CHANNEL ? "Channel not set up" : "Radio busy, try again", now);
       break;
+    }
     case Action::TOGGLE_AUTO:
       _settings.auto_location = _action_arg != 0;
+      if (_settings.auto_location) _next_auto_location = now;   // first one goes right away
       showResult("Saved", _action_label, now);
       break;
     case Action::SET_CHANNEL:
@@ -404,6 +411,13 @@ void Ui::runTimers(uint32_t now) {
   if (_screen == Screen::RESULT && reached(now, _result_until)) {
     _screen = _return_screen;
     _dirty = true;
+  }
+  // Location > Auto: post the position every AUTO_LOCATION_INTERVAL_MS, quietly (it shows in
+  // Chat as yours). Skipped when there is no location yet.
+  if (_settings.auto_location && reached(now, _next_auto_location)) {
+    Position used;
+    sendPosition(_settings.default_channel, used);
+    _next_auto_location = now + AUTO_LOCATION_INTERVAL_MS;
   }
   if (_toast[0] && reached(now, _toast_until)) {
     _toast[0] = 0;
@@ -489,6 +503,7 @@ void Ui::render(uint32_t now) {
       snprintf(right, sizeof(right), "%d/%d", _loc_sel + 1, LOCATION_ITEMS);
       drawHeader(d, "Location", right);
       drawList(d, LOCATION_ITEMS, _loc_sel);
+      drawFooter(d, sourceLabel(currentPosition().source));   // where "Send now" would get it
       break;
     case Screen::SETTINGS:
       snprintf(right, sizeof(right), "%d/%d", _set_sel + 1, SETTINGS_ITEMS);

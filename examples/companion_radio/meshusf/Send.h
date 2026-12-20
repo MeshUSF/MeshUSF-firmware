@@ -16,6 +16,7 @@ enum class SendResult : uint8_t {
   SENT,          // packet built and queued for transmit
   NO_CHANNEL,    // that channel slot is empty (deleted from the phone app?)
   FAILED,        // MeshCore could not build the packet (e.g. packet pool full)
+  NO_LOCATION,   // Location: no GPS fix and no saved location (Location.cpp)
 };
 
 void sendBegin(MyMesh* mesh);

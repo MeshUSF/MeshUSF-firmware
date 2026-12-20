@@ -11,6 +11,7 @@
 
 class DisplayDriver;
 class MultiSerialInterface;
+class NodePrefs;
 
 namespace meshusf {
 namespace hw {
@@ -23,6 +24,12 @@ bool phoneConnected();         // a phone app is connected over BLE
 uint16_t battMilliVolts();
 bool externalPower();
 void powerOff();
+
+// GPS (only boards built with ENV_INCLUDE_GPS have it; elsewhere these are no-ops)
+bool hasGps();
+bool gpsEnsureOn(NodePrefs* prefs);         // turn GPS on if off; true if prefs changed
+bool gpsFix(double& lat, double& lon);      // GPS on and a current valid fix
+void savedLocation(double& lat, double& lon);  // the node's location (adverts use it)
 
 }  // namespace hw
 }  // namespace meshusf

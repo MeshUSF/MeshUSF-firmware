@@ -27,6 +27,10 @@ constexpr uint32_t STATUS_POLL_MS    = 500;   // how often to check phone connec
 // (Trial, PLAN.md Addendum 21.)
 constexpr bool COPY_SENT_TO_PHONE = true;
 
+// --- Location ---
+constexpr uint32_t AUTO_LOCATION_INTERVAL_MS = 10UL * 60UL * 1000UL;   // Auto: every 10 minutes
+static_assert(AUTO_LOCATION_INTERVAL_MS >= 5UL * 60UL * 1000UL, "PLAN.md: Auto location at most every 5 minutes");
+
 // --- Chat ---
 constexpr int CHAT_PAGE_SIZE = 5;             // messages per Chat page before "Load more"
 
