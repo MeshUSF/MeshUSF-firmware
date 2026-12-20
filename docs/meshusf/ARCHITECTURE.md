@@ -147,6 +147,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 
 | 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,329 B (50.4%) | +1,272 |
 | 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 454,892 B (63.8%) | -72 |
+| 3 | `Heltec_v3_meshusf_ble` | 206,628 B (63.1%) | +8 | 1,684,781 B (50.4%) | +452 |
+| 3 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +0 | 454,892 B (63.8%) | +0 (rounding; send code is linked) |
 
 Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -161,6 +163,8 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 | `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery, power off. Move to a new board by changing this file. |
 | `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
 | `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
+| `CannedCodes.h` | **The file the PD edits**: the 5 code texts, fixed order, with build-time checks (count, non-empty, length <= 100). |
+| `Send.h/.cpp` | Transmit path. `sendChannelText()` calls `BaseChatMesh::sendGroupMessage` exactly as the phone app path does (MyMesh `CMD_SEND_CHANNEL_TXT_MSG`), with the radio's own unique timestamp. No phone needed. |
 | `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
 | `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
 | `SerialConsole.h/.cpp` | `musf dump / fill / clear / help` on USB serial. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
@@ -185,6 +189,7 @@ Known limits:
 
 - Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
 - Channel sender split: a sender name that itself contains `": "` is split at the first one.
+- Messages the radio sends itself (canned codes) do not appear in the phone app's chat history: the app only records messages it sent. The packets on air are identical. To look at in Phase 5 (phone coexistence).
 - Opening the V3's USB serial port from macOS restarts the ESP32-S3 (seen as `rst:0x1 (POWERON)`), which empties the RAM store, even with DTR and RTS held off. For bench tests, connect first and keep the port open, then send messages and run `musf dump`.
 
 ## 15. Open questions (do not guess, ask)

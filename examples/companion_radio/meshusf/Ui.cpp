@@ -1,5 +1,7 @@
 #include "Ui.h"
 #include "BoardAdapter.h"
+#include "CannedCodes.h"
+#include "Send.h"
 #include <Arduino.h>
 #include <helpers/ui/DisplayDriver.h>
 #include <stdio.h>
@@ -325,10 +327,16 @@ void Ui::startAction(Action a, int arg, bool is_send, uint32_t now) {
 void Ui::runAction(uint32_t now) {
   char detail[40];
   switch (_action) {
-    case Action::SEND_CODE:   // Phase 3 sends for real
-      snprintf(detail, sizeof(detail), "Code %d not sent", _action_arg + 1);
-      showResult("Test only", detail, now);
+    case Action::SEND_CODE: {   // to the default channel, like the phone app would
+      SendResult r = sendChannelText(_settings.default_channel, CANNED_CODES[_action_arg]);
+      if (r == SendResult::SENT) {
+        showResult("Sent", _action_label, now);          // channel messages have no ack
+      } else {
+        snprintf(detail, sizeof(detail), "%s", r == SendResult::NO_CHANNEL ? "Channel not set up" : "Radio busy, try again");
+        showResult("Not sent", detail, now);
+      }
       break;
+    }
     case Action::LOCATION_SEND:   // Phase 4 sends for real
       showResult("Test only", "Location not sent", now);
       break;
@@ -812,7 +820,7 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       break;
     }
     case Screen::SEND:
-      snprintf(buf, len, "Code %d", i + 1);   // Phase 3: the PD's code texts
+      snprintf(buf, len, "%d %s", i + 1, CANNED_CODES[i]);   // fixed order, from CannedCodes.h
       break;
     case Screen::LOCATION:
       if (i == 0) snprintf(buf, len, "Send now");
@@ -860,7 +868,7 @@ void Ui::describeAction(Action a, int arg, char* buf, int len) {
   switch (a) {
     case Action::SEND_CODE:
       channelName(_settings.default_channel, tmp, sizeof(tmp));
-      snprintf(buf, len, "Code %d > %s", arg + 1, tmp);
+      snprintf(buf, len, "%s > %s", CANNED_CODES[arg], tmp);
       break;
     case Action::LOCATION_SEND:
       channelName(_settings.default_channel, tmp, sizeof(tmp));

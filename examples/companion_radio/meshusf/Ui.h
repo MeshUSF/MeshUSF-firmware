@@ -8,15 +8,16 @@
 // Gestures: tap = next; hold 1 s and let go = select; keep holding to 2 s = back
 // (PLAN.md Addendum 18, replacing double click after the V3 test).
 //
-// Phase 2 scope: every screen and gesture works. Send and Location go through the full
-// cancel window but end with "Test only, not sent" (real sending: Phase 3, GPS: Phase 4).
-// Settings change in RAM only (saving to flash: Phase 5).
+// Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).
+// Location still ends with "Test only, not sent" until Phase 4. Settings change in RAM
+// only until Phase 5 saves them.
 
 #include <stdint.h>
 #include <helpers/BaseChatMesh.h>
 #include "Config.h"
 #include "Gestures.h"
 #include "MessageStore.h"
+#include "CannedCodes.h"
 
 class DisplayDriver;
 
@@ -51,7 +52,7 @@ private:
   };
 
   static constexpr int HOME_ITEMS = 4;
-  static constexpr int SEND_ITEMS = 5;
+  static constexpr int SEND_ITEMS = CANNED_CODE_COUNT;
   static constexpr int LOCATION_ITEMS = 2;
   static constexpr int SETTINGS_ITEMS = 3;
   static constexpr int MAX_LINES = 40;   // wrapped lines kept for the full-text view

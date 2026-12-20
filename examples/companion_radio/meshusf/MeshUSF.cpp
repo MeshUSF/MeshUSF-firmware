@@ -4,6 +4,7 @@
 #include "MessageStore.h"
 #include "StoreListener.h"
 #include "SerialConsole.h"
+#include "Send.h"
 #include "Ui.h"
 
 namespace meshusf {
@@ -20,6 +21,7 @@ static void onStored() { g_ui.onMessageStored(); }
 void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_link) {
   g_mesh = &mesh;
   hw::begin(display, phone_link);
+  sendBegin(&mesh);
   g_listener.begin(&mesh, onStored);
   g_console.begin(&mesh);
   g_ui.begin(&g_store, &mesh, mesh.getBLEPin(), FIRMWARE_VERSION);

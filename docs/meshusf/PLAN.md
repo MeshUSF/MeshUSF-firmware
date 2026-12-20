@@ -87,3 +87,8 @@ Recorded 2026-12-17.
     - On Home and the boot screen there is no back, so holding past 1 s and letting go at any point selects. The exception is the first 8 s after power-on, when holding to 2 s opens recovery mode (CLI Rescue), as in item 11.
     - The cancel window is unchanged: any press cancels it.
     This replaces the original spec's "Long press (about 0.7 s)" and "Double click (about 350 ms)". The user card (Phase 7) must describe tap, hold-and-let-go, and keep-holding.
+
+### Phase 3 decisions (2026-12-20)
+
+19. **Codes go to the default channel only.** The UI has no way to pick a direct-message recipient, so "Delivered" for DMs is not built yet; channel sends show "Sent" (channel messages have no acknowledgement). A DM option (per-code destination in `CannedCodes.h`, or replying to an open message) can be added later.
+20. **Send rows show the code text** ("1 Help needed") rather than "Code 1". The order is fixed by `CannedCodes.h` and never re-sorted.
