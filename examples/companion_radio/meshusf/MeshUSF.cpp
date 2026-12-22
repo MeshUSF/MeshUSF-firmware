@@ -27,7 +27,7 @@ void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_lin
   locationBegin(&mesh);
   g_listener.begin(&mesh, onStored);
   g_console.begin(&mesh);
-  g_ui.begin(&g_store, &mesh, mesh.getBLEPin(), FIRMWARE_VERSION);
+  g_ui.begin(&g_store, &mesh, mesh.getBLEPin());
   mesh.setListener(&g_listener);
 }
 

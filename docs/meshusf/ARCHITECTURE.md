@@ -151,6 +151,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 | 3 | `Heltec_t114_meshusf_ble` | 159,852 B (67.9%), 75,668 B free | +200 | 455,996 B (64.0%) | +1,104 |
 | 4 | `Heltec_v3_meshusf_ble` | 206,836 B (63.1%) | +8 | 1,686,697 B (50.5%) | +1,072 |
 | 4 | `Heltec_t114_meshusf_ble` | 159,860 B (67.9%), 75,660 B free | +8 | 457,276 B (64.2%) | +1,280 |
+| Boot screen | `Heltec_v3_meshusf_ble` | 206,828 B (63.1%) | -8 | 1,687,673 B (50.5%) | +976 |
+| Boot screen | `Heltec_t114_meshusf_ble` | 159,860 B (67.9%), 75,660 B free | +0 | 458,220 B (64.3%) | +944 |
 
 Phase 3 adds 200 B RAM for the per-message "outgoing" flag (StoredMsg grows from 204 to 208 bytes with padding). Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -166,6 +168,7 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 | `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
 | `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
 | `CannedCodes.h` | **The file the PD edits**: the 5 code texts, fixed order, with build-time checks (count, non-empty, length <= 100). |
+| `SplashBitmap.h` | Boot screen picture: 128x64, 1 bit per pixel, 1,024 bytes in flash, drawn with `DisplayDriver::drawXbm`. Text is part of the picture, so both boards show the same thing. |
 | `Send.h/.cpp` | Transmit path. `sendChannelText()` calls `BaseChatMesh::sendGroupMessage` exactly as the phone app path does (MyMesh `CMD_SEND_CHANNEL_TXT_MSG`), with the radio's own unique timestamp. No phone needed. |
 | `Location.h/.cpp` | All position logic: GPS fix, else phone-set location, else saved, else none. Formats and sends "POS lat,lon" (5 decimals) through `sendChannelText`. Turns GPS on at boot on GPS boards. |
 | `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer, received and own (`outgoing`) messages in arrival order. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
@@ -186,7 +189,7 @@ What MeshUSF took over from the stock `UITask` (so nothing is lost when it is re
 - `user_btn.begin()` (in `hw::begin`).
 - Low-battery shutdown under `AUTO_SHUTDOWN_MILLIVOLTS` (V3: 3400 mV), now without the stock blocking `delay(3000)`.
 - Holding to 2 s on the boot screen or Home in the first 8 s opens CLI Rescue.
-- Showing the BLE PIN (Home footer and boot screen).
+- Showing the BLE PIN (Home footer).
 - First press only wakes the screen.
 
 Not carried over: the stock home pages (radio info, recent adverts, discovery, GPS page, Shutdown page) and the buzzer toggle (neither board has a buzzer). The stock `ui_task` object is still constructed by the board's `target.cpp` but never started.

@@ -71,7 +71,7 @@ Recorded 2026-12-17.
 
 ### Phase 2 UI decisions (2026-12-17)
 
-9. **Bluetooth PIN:** the radio picks a new random PIN at each power-on, and the phone needs it to pair. Home shows "PIN 123456" on its bottom line while no phone is connected, and "Phone connected" once one is. The boot screen also shows it.
+9. **Bluetooth PIN:** the radio picks a new random PIN at each power-on, and the phone needs it to pair. Home shows "PIN 123456" on its bottom line while no phone is connected, and "Phone connected" once one is. (The boot screen showed it too until item 27.)
 10. ~~**No double click on Home** (changed after the first V3 test): only long press enters a menu, so someone tapping quickly through Home can't enter by accident. Screens where double click does nothing (Home, full message text) report each tap instantly instead of waiting `DOUBLE_CLICK_MS` for a possible second press.~~ *(Superseded by 18: there is no double click anywhere.)*
 11. **Recovery mode is kept:** a long press in the first 8 s after power-on opens MeshCore's USB serial setup console (CLI Rescue), as stock does. After that, long press works as the UI spec says.
 12. **Changing a setting:** each select (hold 1 s, let go) on a Settings row steps to the next value, through the "Saving in 3s" cancel window. Screen timeout steps 15s, 30s, 1m, 2m, 5m. Default channel steps through the channels configured on the node.
@@ -101,3 +101,7 @@ Recorded 2026-12-17.
 24. **Location priority** (from the team's developer): 1) the radio's own GPS fix (T114); 2) the location the phone app gave the radio over Bluetooth (`CMD_SET_ADVERT_LATLON`) since power-on; 3) the node's saved location from before; 4) none: "No location set", nothing sent. The result screen names the source ("GPS location", "Phone location", "Saved location"), and the Location screen footer shows which one "Send now" would use. On GPS boards, GPS is switched on at boot ("always on for now").
 25. **The MeshUSF client sends the phone's location to the radio automatically** while connected (MeshUSF-client#9, separate from #8), so the V3 (no GPS) always has a fresh "Phone location". There is no MeshUSF serial command for setting a location; the phone app covers it.
 26. **POS format and Auto:** "POS <lat>,<lon>" with 5 decimals (fixed-point formatting), sent on the default channel through the canned-code path, so it also shows as yours in Chat and in the app. Auto sends right away when turned on, then every 10 minutes (`AUTO_LOCATION_INTERVAL_MS`, build-time minimum 5 minutes), quietly, and skips when there is no location. No extra advert is sent; adverts already carry the node's location (GPS keeps it current).
+
+### UI design before Phase 5 (2026-12-22)
+
+27. **Boot screen:** a full-screen picture for 2.5 s: the SCOPE shield, "Mesh USF" and "SCOPE@USF" (option D of four sketches). It replaces the text boot screen, so the firmware version and the PIN no longer show there; the PIN is on Home, which follows.

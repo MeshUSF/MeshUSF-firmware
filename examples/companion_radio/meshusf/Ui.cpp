@@ -3,6 +3,7 @@
 #include "CannedCodes.h"
 #include "Send.h"
 #include "Location.h"
+#include "SplashBitmap.h"
 #include <Arduino.h>
 #include <helpers/ui/DisplayDriver.h>
 #include <stdio.h>
@@ -43,11 +44,10 @@ static void drawCenteredFit(DisplayDriver& d, int y, const char* s) {
 
 // ---------------------------------------------------------------- setup and loop
 
-void Ui::begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin, const char* version) {
+void Ui::begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin) {
   _store = store;
   _mesh = mesh;
   _ble_pin = ble_pin;
-  _version = version ? version : "";
   _toast[0] = 0;
   _action_label[0] = 0;
   _result_title[0] = 0;
@@ -474,12 +474,9 @@ void Ui::render(uint32_t now) {
   footer[0] = 0;
 
   switch (_screen) {
-    case Screen::SPLASH: {
-      char pin[24] = "";
-      if (_ble_pin != 0 && !_phone_connected) snprintf(pin, sizeof(pin), "PIN %06lu", (unsigned long)_ble_pin);
-      drawCentered(d, "MeshUSF", _version, pin);
+    case Screen::SPLASH:   // SCOPE shield; the pairing PIN is on Home, which follows
+      d.drawXbm(0, 0, SPLASH_BITMAP, SPLASH_W, SPLASH_H);
       break;
-    }
     case Screen::HOME:
       drawHome(d);
       break;

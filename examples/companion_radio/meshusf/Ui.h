@@ -34,7 +34,7 @@ class Ui {
 public:
   Ui() { }
 
-  void begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin, const char* version);
+  void begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin);
   void loop();
 
   // Called right after a message is added to the store: incoming = received (wakes the
@@ -61,7 +61,6 @@ private:
   MessageStore* _store = NULL;
   BaseChatMesh* _mesh = NULL;
   uint32_t _ble_pin = 0;
-  const char* _version = "";
   UiSettings _settings;
   Gestures _gestures;
 
