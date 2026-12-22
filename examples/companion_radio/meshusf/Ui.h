@@ -10,7 +10,7 @@
 //
 // Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).
 // Location posts "POS lat,lon" from GPS, the phone's location, or the saved one (Phase 4).
-// Settings change in RAM only until Phase 5 saves them.
+// Settings are saved to flash (Settings.h), and Settings > Power off turns the radio off (Phase 5).
 
 #include <stdint.h>
 #include <helpers/BaseChatMesh.h>
@@ -18,17 +18,11 @@
 #include "Gestures.h"
 #include "MessageStore.h"
 #include "CannedCodes.h"
+#include "Settings.h"
 
 class DisplayDriver;
 
 namespace meshusf {
-
-struct UiSettings {
-  uint8_t default_channel = 0;                        // channel index codes go to (Phase 3)
-  uint8_t timeout_idx = SCREEN_TIMEOUT_DEFAULT_IDX;   // index into SCREEN_TIMEOUT_SECS
-  bool cancel_window = true;
-  bool auto_location = false;                         // Phase 4
-};
 
 class Ui {
 public:
@@ -41,21 +35,22 @@ public:
   // screen, shows "New:"), otherwise one of this node's own messages (just redraws).
   void onMessageAdded(bool incoming);
 
-  const UiSettings& settings() const { return _settings; }
+  // One line of text about the screen and settings, for the serial console.
+  void describeState(char* buf, int len);
 
 private:
   enum class Screen : uint8_t {
     SPLASH, HOME, CHAT_LIST, CHAT_TEXT, SEND, LOCATION, SETTINGS,
-    COUNTDOWN, RESULT, RECOVERY, LOW_BATTERY
+    COUNTDOWN, RESULT, RECOVERY, LOW_BATTERY, POWER_OFF
   };
   enum class Action : uint8_t {
-    NONE, SEND_CODE, LOCATION_SEND, TOGGLE_AUTO, SET_CHANNEL, SET_TIMEOUT, SET_CANCEL
+    NONE, SEND_CODE, LOCATION_SEND, TOGGLE_AUTO, SET_CHANNEL, SET_TIMEOUT, SET_CANCEL, POWER_OFF
   };
 
   static constexpr int HOME_ITEMS = 4;
   static constexpr int SEND_ITEMS = CANNED_CODE_COUNT;
   static constexpr int LOCATION_ITEMS = 2;
-  static constexpr int SETTINGS_ITEMS = 3;
+  static constexpr int SETTINGS_ITEMS = 4;
   static constexpr int MAX_LINES = 40;   // wrapped lines kept for the full-text view
 
   MessageStore* _store = NULL;
@@ -123,6 +118,7 @@ private:
   // Actions
   void startAction(Action a, int arg, bool is_send, uint32_t now);
   void runAction(uint32_t now);
+  void saveAndShow(uint32_t now);
   void showResult(const char* title, const char* detail, uint32_t now);
 
   // Timers

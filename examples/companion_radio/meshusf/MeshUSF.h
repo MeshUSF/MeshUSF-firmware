@@ -41,6 +41,9 @@ void onPhoneSentDirect(const char* to_name, bool to_room, uint32_t timestamp, co
 // so Location knows the stored position came from the phone (Location.cpp).
 void onPhoneSetLocation();
 
+// MeshUSF-internal: MeshCore still has a message to send or contacts to write to flash.
+bool hasPendingWork();
+
 // MeshUSF-internal: store one of this node's own messages and refresh the screen
 // (no wake, no "New:"). `to` is the DM/room recipient, or "" for a channel.
 void recordOutgoing(MsgKind kind, uint8_t channel_idx, uint32_t timestamp, const char* to,

@@ -18,7 +18,20 @@ void begin(DisplayDriver* display, MultiSerialInterface* phone_link) {
 
 DisplayDriver* display() { return g_display; }
 
-bool buttonPressed() { return user_btn.isPressed(); }
+static uint32_t g_sim_start = 0, g_sim_ms = 0;
+
+void simulatePress(uint32_t ms) {
+  g_sim_start = millis();
+  g_sim_ms = ms;
+}
+
+bool buttonPressed() {
+  if (g_sim_ms != 0) {
+    if ((uint32_t)(millis() - g_sim_start) < g_sim_ms) return true;
+    g_sim_ms = 0;
+  }
+  return user_btn.isPressed();
+}
 
 bool phoneConnected() { return g_phone != NULL && g_phone->isConnected(); }
 

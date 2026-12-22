@@ -112,7 +112,7 @@ All received messages go through `MyMesh` and then to **one** listener.
 - **File:** `/prefs.json`, written by `DataStore::savePrefs` (`examples/companion_radio/DataStore.cpp:249`) and read by `DataStore::loadPrefs` (`DataStore.cpp:192`). It is keyed JSON, so adding a new key or sub-object does not break older files. There is a legacy binary `/new_prefs` migration path (`DataStore.cpp:199-205`).
 - **Save trigger:** `MyMesh::savePrefs()` (`MyMesh.h:104`), called after any setting change.
 - **Generic key/value slot:** `NodePrefs::custom` is a `KeyValueStore` (`src/helpers/KeyValueStore.h:5`, `setByKey/getByKey`), already persisted. It could hold MeshUSF settings without adding fields to `NodePrefs`.
-- **Phase 5 options:** (a) a `MeshUSF_Prefs` sub-serializer registered under `MESHUSF_UI`, which is one guarded `def("musf", ...)` line in `CompanionNodePrefs.h`; or (b) the `custom` key/value store. Both use MeshCore's own pattern, and prefs are not part of the BLE protocol.
+- **Phase 5 chose (b)**, which needs no change to stock files (`meshusf/Settings.cpp`). The options were: (a) a `MeshUSF_Prefs` sub-serializer registered under `MESHUSF_UI`, which is one guarded `def("musf", ...)` line in `CompanionNodePrefs.h`; or (b) the `custom` key/value store. Both use MeshCore's own pattern, and prefs are not part of the BLE protocol.
 
 ## 11. Main loop and serial
 
@@ -153,6 +153,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 | 4 | `Heltec_t114_meshusf_ble` | 159,860 B (67.9%), 75,660 B free | +8 | 457,276 B (64.2%) | +1,280 |
 | Boot screen | `Heltec_v3_meshusf_ble` | 206,828 B (63.1%) | -8 | 1,687,673 B (50.5%) | +976 |
 | Boot screen | `Heltec_t114_meshusf_ble` | 159,860 B (67.9%), 75,660 B free | +0 | 458,220 B (64.3%) | +944 |
+| 5 | `Heltec_v3_meshusf_ble` | 206,852 B (63.1%) | +24 | 1,689,609 B (50.6%) | +1,936 |
+| 5 | `Heltec_t114_meshusf_ble` | 159,876 B (67.9%), 75,644 B free | +16 | 460,332 B (64.6%) | +2,112 |
 
 Phase 3 adds 200 B RAM for the per-message "outgoing" flag (StoredMsg grows from 204 to 208 bytes with padding). Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -166,15 +168,17 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 | `Config.h` | Every UI timing and layout constant: `SELECT_HOLD_MS` (1000), `BACK_HOLD_MS` (2000), cancel window, screen timeouts, 128x64 row positions. |
 | `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery, power off, GPS fix / GPS on / saved location. Move to a new board by changing this file. |
 | `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
-| `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown. |
+| `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown, Power off. |
+| `Settings.h/.cpp`, `SettingsText.cpp` | Settings that survive power-off. Saved as one short text (`c0t30w1a0` = channel, timeout in seconds, cancel window, Auto location) under the key `musf` in the `custom` section of MeshCore's `/prefs.json`, written with `MyMesh::savePrefs()`. Damaged or missing fields fall back to the defaults. |
 | `CannedCodes.h` | **The file the PD edits**: the 5 code texts, fixed order, with build-time checks (count, non-empty, length <= 100). |
 | `SplashBitmap.h` | Boot screen picture: 128x64, 1 bit per pixel, 1,024 bytes in flash, drawn with `DisplayDriver::drawXbm`. Text is part of the picture, so both boards show the same thing. |
 | `Send.h/.cpp` | Transmit path. `sendChannelText()` calls `BaseChatMesh::sendGroupMessage` exactly as the phone app path does (MyMesh `CMD_SEND_CHANNEL_TXT_MSG`), with the radio's own unique timestamp. No phone needed. |
 | `Location.h/.cpp` | All position logic: GPS fix, else phone-set location, else saved, else none. Formats and sends "POS lat,lon" (5 decimals) through `sendChannelText`. Turns GPS on at boot on GPS boards. |
 | `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer, received and own (`outgoing`) messages in arrival order. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
 | `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
-| `SerialConsole.h/.cpp` | `musf dump / fill / clear / help` on USB serial. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
+| `SerialConsole.h/.cpp` | `musf dump / fill / clear / state / press / help` on USB serial. `musf state` prints the screen, selected row and settings; `musf press <ms>` acts as the button, so a script can test the UI. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
 | `test/gestures_test.cpp` | Host-side test of `Gestures` (run command at the top of the file). Not compiled into firmware. |
+| `test/settings_test.cpp` | Host-side test of the saved-settings text, including damaged values. Not compiled into firmware. |
 
 Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
 
@@ -191,8 +195,16 @@ What MeshUSF took over from the stock `UITask` (so nothing is lost when it is re
 - Holding to 2 s on the boot screen or Home in the first 8 s opens CLI Rescue.
 - Showing the BLE PIN (Home footer).
 - First press only wakes the screen.
+- Shutdown page: now Settings > Power off.
 
-Not carried over: the stock home pages (radio info, recent adverts, discovery, GPS page, Shutdown page) and the buzzer toggle (neither board has a buzzer). The stock `ui_task` object is still constructed by the board's `target.cpp` but never started.
+Power off (`Screen::POWER_OFF` in `Ui.cpp`, `hw::powerOff()`), checked on the V3:
+
+- `ESP32Board::enterDeepSleep(0)` clears every wake source, so the PRG button does not wake the V3; RST does. `NRF52Board::powerOff()` sets no button wake either, so the T114 should also need RST (from the code; not tested on a board, nor with USB plugged in).
+- Waits for `MyMesh::hasPendingWork()` to clear (outgoing messages, and contacts, which MeshCore writes about 5 s late), at most `POWER_OFF_MAX_MS`.
+
+Phone and radio at the same time: received messages go into the phone's offline queue before MeshUSF's listener is called (`MyMesh.cpp`, `addToOfflineQueue()` then `_listener`), so the radio UI cannot take one from the phone. Both sides change settings through the same `NodePrefs` and `savePrefs()`, so neither overwrites the other.
+
+Not carried over: the stock home pages (radio info, recent adverts, discovery, GPS page) and the buzzer toggle (neither board has a buzzer). The stock `ui_task` object is still constructed by the board's `target.cpp` but never started.
 
 Known limits:
 
@@ -206,4 +218,5 @@ Known limits:
 1. ~~Setting a saved location without a phone.~~ Decided in Phase 4: the phone app sets it (the MeshUSF client does so automatically); no serial command.
 2. **T114 pin 37.** The stock T114 env sets `SX126X_POWER_EN=37` (`variants/heltec_t114/platformio.ini:26`), and `T114Board` drives it as an output, HIGH (`T114Board.cpp:51-57`). The same env and `variant.h:132` also use 37 as `PIN_GPS_TX` (GPS to CPU). Still open after Phase 4: check this against the Heltec T114 schematic and a real GPS fix on a T114 (the GPS path is built but untested on hardware).
 3. ~~Replace or wrap the stock UI?~~ Decided in Phase 2: MeshUSF replaces `UITask` (section 14).
-4. **Powering off without a switch.** The stock UI had a Shutdown page (`board.powerOff()`); MeshUSF has no power-off item, because the UI spec does not list one. If the T114 units have no power switch, volunteers may need a way to turn the radio off.
+4. ~~Powering off without a switch.~~ Decided in Phase 5: Settings > Power off. **Still open for the T114 case design:** volunteers need to reach the RST button to turn the radio back on.
+5. **Clock after power-off.** A radio turned on with no phone nearby may start with an old time until a phone sets it. Check in Phase 6 what times its messages carry.

@@ -19,6 +19,8 @@ constexpr uint32_t MESSAGE_WAKE_MS   = 5000;  // a new message turns the screen 
 constexpr uint32_t TOAST_MS          = 2500;  // "New: <sender>" line when the screen is already on
 constexpr uint32_t SPLASH_MS         = 2500;  // boot screen
 constexpr uint32_t RECOVERY_WINDOW_MS = 8000; // long press this soon after boot opens recovery mode (stock behaviour)
+constexpr uint32_t POWER_OFF_SHOW_MS = 4000;  // "Power off / press RST" stays up this long, then off
+constexpr uint32_t POWER_OFF_MAX_MS  = 15000; // longest to wait for pending saves and sends before off
 constexpr uint32_t STATUS_POLL_MS    = 500;   // how often to check phone connection for the Home footer
 
 // --- Phone app ---

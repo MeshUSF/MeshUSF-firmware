@@ -1,4 +1,5 @@
 #include "SerialConsole.h"
+#include "BoardAdapter.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,6 +8,7 @@
 namespace meshusf {
 
 static constexpr int FILL_MAX = 200;
+static constexpr int PRESS_MAX_MS = 5000;
 
 void SerialConsole::loop() {
   flushSome();
@@ -74,8 +76,20 @@ void SerialConsole::handleLine(char* line) {
   } else if (strcmp(arg, "clear") == 0) {
     _store.clear();
     startOutput("musf: store cleared\r\n");
+  } else if (strcmp(arg, "state") == 0) {
+    char text[160] = "";
+    if (_describe) _describe(text, sizeof(text));
+    startOutput("musf: %s\r\n", text);
+  } else if (strncmp(arg, "press ", 6) == 0) {
+    int ms = atoi(arg + 6);
+    if (ms < 1 || ms > PRESS_MAX_MS) {
+      startOutput("musf: usage: musf press <1-%d>\r\n", PRESS_MAX_MS);
+      return;
+    }
+    hw::simulatePress((uint32_t)ms);
+    startOutput("musf: press %d ms\r\n", ms);
   } else {
-    startOutput("musf: commands: musf dump | musf fill <1-%d> | musf clear | musf help\r\n", FILL_MAX);
+    startOutput("musf: commands: musf dump | musf fill <1-%d> | musf clear | musf state | musf press <ms> | musf help\r\n", FILL_MAX);
   }
 }
 

@@ -3,6 +3,7 @@
 #include "CannedCodes.h"
 #include "Send.h"
 #include "Location.h"
+#include "MeshUSF.h"
 #include "SplashBitmap.h"
 #include <Arduino.h>
 #include <helpers/ui/DisplayDriver.h>
@@ -54,6 +55,10 @@ void Ui::begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin) {
   _result_detail[0] = 0;
 
   uint32_t now = millis();
+  loadSettings(_settings);
+  // Auto location left on: wait a full interval before the first one. That gives GPS or the
+  // phone time to give a position, and power cycling can't post more often than the limit.
+  _next_auto_location = now + AUTO_LOCATION_INTERVAL_MS;
   _boot_at = now;
   _screen = Screen::SPLASH;
   _phone_connected = hw::phoneConnected();
@@ -112,7 +117,7 @@ void Ui::onMessageAdded(bool incoming) {
     _toast_until = now + TOAST_MS;
   }
 
-  if (_screen != Screen::LOW_BATTERY) wakeScreen(now, MESSAGE_WAKE_MS);
+  if (_screen != Screen::LOW_BATTERY && _screen != Screen::POWER_OFF) wakeScreen(now, MESSAGE_WAKE_MS);
 }
 
 // ---------------------------------------------------------------- input
@@ -230,8 +235,10 @@ void Ui::onSelect(uint32_t now) {
         }
       } else if (_set_sel == 1) {
         startAction(Action::SET_TIMEOUT, (_settings.timeout_idx + 1) % SCREEN_TIMEOUT_COUNT, false, now);
-      } else {
+      } else if (_set_sel == 2) {
         startAction(Action::SET_CANCEL, _settings.cancel_window ? 0 : 1, false, now);
+      } else {
+        startAction(Action::POWER_OFF, 0, false, now);
       }
       break;
 
@@ -272,7 +279,7 @@ const char* Ui::selectLabel() const {
     case Screen::CHAT_TEXT: return "Chat";
     case Screen::SEND:      return "Send";
     case Screen::LOCATION:  return _loc_sel == 0 ? "Send" : "Change";
-    case Screen::SETTINGS:  return "Change";
+    case Screen::SETTINGS:  return _set_sel == SETTINGS_ITEMS - 1 ? "Turn off" : "Change";
     default:                return NULL;
   }
 }
@@ -318,7 +325,9 @@ void Ui::startAction(Action a, int arg, bool is_send, uint32_t now) {
   describeAction(a, arg, _action_label, sizeof(_action_label));
   _return_screen = _screen;
 
-  if (!_settings.cancel_window) {   // Settings > Cancel window: Off
+  // Settings > Cancel window: Off. Power off always gets the countdown: turning the radio
+  // back on takes the RST button, so it must never happen by accident.
+  if (!_settings.cancel_window && a != Action::POWER_OFF) {
     runAction(now);
     return;
   }
@@ -350,26 +359,36 @@ void Ui::runAction(uint32_t now) {
     case Action::TOGGLE_AUTO:
       _settings.auto_location = _action_arg != 0;
       if (_settings.auto_location) _next_auto_location = now;   // first one goes right away
-      showResult("Saved", _action_label, now);
+      saveAndShow(now);
       break;
     case Action::SET_CHANNEL:
       _settings.default_channel = (uint8_t)_action_arg;
-      showResult("Saved", _action_label, now);
+      saveAndShow(now);
       break;
     case Action::SET_TIMEOUT:
       _settings.timeout_idx = (uint8_t)_action_arg;
       _off_at = now + screenTimeoutMs();
-      showResult("Saved", _action_label, now);
+      saveAndShow(now);
       break;
     case Action::SET_CANCEL:
       _settings.cancel_window = _action_arg != 0;
-      showResult("Saved", _action_label, now);
+      saveAndShow(now);
+      break;
+    case Action::POWER_OFF:   // runTimers() turns it off once this has been on screen
+      _screen = Screen::POWER_OFF;
+      _shutdown_at = now + POWER_OFF_SHOW_MS;
+      wakeScreen(now, POWER_OFF_MAX_MS);
       break;
     default:
       _screen = _return_screen;
       break;
   }
   _action = Action::NONE;
+}
+
+// The setting is already in use; keep it for the next power-on too.
+void Ui::saveAndShow(uint32_t now) {
+  showResult(saveSettings(_settings) ? "Saved" : "Not saved", _action_label, now);
 }
 
 void Ui::showResult(const char* title, const char* detail, uint32_t now) {
@@ -434,7 +453,7 @@ void Ui::runTimers(uint32_t now) {
 
 #ifdef AUTO_SHUTDOWN_MILLIVOLTS
   // Same rule as the stock UI: shut down below the threshold unless on external power.
-  if (_screen != Screen::LOW_BATTERY && reached(now, _next_batt_check)) {
+  if (_screen != Screen::LOW_BATTERY && _screen != Screen::POWER_OFF && reached(now, _next_batt_check)) {
     _next_batt_check = now + 8000;
     uint16_t mv = hw::battMilliVolts();
     if (mv > 0 && mv < AUTO_SHUTDOWN_MILLIVOLTS && !hw::externalPower()) {
@@ -449,9 +468,17 @@ void Ui::runTimers(uint32_t now) {
   }
 #endif
 
+  // Settings > Power off. Wait for messages still going out and contacts not yet written
+  // (MeshCore writes those a few seconds late), so nothing is lost.
+  if (_screen == Screen::POWER_OFF && reached(now, _shutdown_at)
+      && (!hasPendingWork() || reached(now, _shutdown_at + POWER_OFF_MAX_MS - POWER_OFF_SHOW_MS))) {
+    d->turnOff();
+    hw::powerOff();   // does not return
+  }
+
   // Screen timeout: turn off and return to Home. Never during a countdown or a press.
   if (d->isOn() && _screen != Screen::COUNTDOWN && _screen != Screen::LOW_BATTERY
-      && !_gestures.busy() && reached(now, _off_at)) {
+      && _screen != Screen::POWER_OFF && !_gestures.busy() && reached(now, _off_at)) {
     d->turnOff();
     if (_screen != Screen::RECOVERY) {
       _screen = Screen::HOME;
@@ -521,6 +548,9 @@ void Ui::render(uint32_t now) {
       break;
     case Screen::LOW_BATTERY:
       drawCentered(d, "Low batt", "Shutting down", "");
+      break;
+    case Screen::POWER_OFF:
+      drawCentered(d, "Power off", "To turn back on,", "press RST");
       break;
   }
 
@@ -790,7 +820,8 @@ void Ui::drawCountdown(DisplayDriver& d, uint32_t now) {
   int secs = (int)((remaining + 999) / 1000);
 
   char title[24], big[4];
-  snprintf(title, sizeof(title), "%s in %ds", _action_is_send ? "Sending" : "Saving", secs);
+  const char* doing = _action == Action::POWER_OFF ? "Turning off" : (_action_is_send ? "Sending" : "Saving");
+  snprintf(title, sizeof(title), "%s in %ds", doing, secs);
   snprintf(big, sizeof(big), "%d", secs);
 
   d.setColor(UIColor::primary_txt);
@@ -864,8 +895,10 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       } else if (i == 1) {
         formatTimeout(SCREEN_TIMEOUT_SECS[_settings.timeout_idx], tmp, sizeof(tmp));
         snprintf(buf, len, "Timeout: %s", tmp);
-      } else {
+      } else if (i == 2) {
         snprintf(buf, len, "Cancel window: %s", _settings.cancel_window ? "On" : "Off");
+      } else {
+        snprintf(buf, len, "Power off");
       }
       break;
     default:
@@ -918,10 +951,29 @@ void Ui::describeAction(Action a, int arg, char* buf, int len) {
     case Action::SET_CANCEL:
       snprintf(buf, len, "Cancel window: %s", arg ? "On" : "Off");
       break;
+    case Action::POWER_OFF:
+      snprintf(buf, len, "Power off");
+      break;
     default:
       buf[0] = 0;
       break;
   }
+}
+
+void Ui::describeState(char* buf, int len) {
+  static const char* const names[] = { "splash", "home", "chat", "message", "send", "location", "settings",
+                                       "countdown", "result", "recovery", "low-battery", "power-off" };
+  char item[40] = "";
+  int sel = _screen == Screen::HOME ? _home_sel : _screen == Screen::CHAT_LIST ? _chat_sel
+          : _screen == Screen::SEND ? _send_sel : _screen == Screen::LOCATION ? _loc_sel
+          : _screen == Screen::SETTINGS ? _set_sel : -1;
+  if (sel >= 0) itemLabel(_screen, sel, item, sizeof(item));
+  else if (_screen == Screen::COUNTDOWN) snprintf(item, sizeof(item), "%s", _action_label);
+  else if (_screen == Screen::RESULT) snprintf(item, sizeof(item), "%s", _result_title);
+  char saved[SETTINGS_TEXT_LEN];
+  encodeSettings(_settings, saved, sizeof(saved));
+  snprintf(buf, len, "screen %s \"%s\" display %s phone %s settings %s", names[(int)_screen], item,
+           hw::display() && hw::display()->isOn() ? "on" : "off", _phone_connected ? "yes" : "no", saved);
 }
 
 }  // namespace meshusf

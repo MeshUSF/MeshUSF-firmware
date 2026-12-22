@@ -6,6 +6,7 @@
 #include "SerialConsole.h"
 #include "Send.h"
 #include "Location.h"
+#include "Settings.h"
 #include "Ui.h"
 #include <string.h>
 
@@ -19,6 +20,7 @@ static Ui g_ui;
 static MyMesh* g_mesh = NULL;
 
 static void onStored() { g_ui.onMessageAdded(true); }   // a received message
+static void describeState(char* buf, int len) { g_ui.describeState(buf, len); }
 
 void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_link) {
   g_mesh = &mesh;
@@ -26,7 +28,8 @@ void begin(MyMesh& mesh, DisplayDriver* display, MultiSerialInterface* phone_lin
   sendBegin(&mesh);
   locationBegin(&mesh);
   g_listener.begin(&mesh, onStored);
-  g_console.begin(&mesh);
+  settingsBegin(&mesh);
+  g_console.begin(&mesh, describeState);
   g_ui.begin(&g_store, &mesh, mesh.getBLEPin());
   mesh.setListener(&g_listener);
 }
@@ -41,6 +44,8 @@ void loop() {
 }
 
 MessageStore& store() { return g_store; }
+
+bool hasPendingWork() { return g_mesh != NULL && g_mesh->hasPendingWork(); }
 
 void recordOutgoing(MsgKind kind, uint8_t channel_idx, uint32_t timestamp, const char* to,
                     const char* text) {

@@ -20,6 +20,7 @@ void begin(DisplayDriver* display, MultiSerialInterface* phone_link);
 
 DisplayDriver* display();      // NULL if the board has no working display
 bool buttonPressed();          // raw (undebounced) user button state
+void simulatePress(uint32_t ms); // bench test: act as if the button is held for this long
 bool phoneConnected();         // a phone app is connected over BLE
 uint16_t battMilliVolts();
 bool externalPower();

@@ -76,7 +76,7 @@ Recorded 2026-12-17.
 11. **Recovery mode is kept:** a long press in the first 8 s after power-on opens MeshCore's USB serial setup console (CLI Rescue), as stock does. After that, long press works as the UI spec says.
 12. **Changing a setting:** each select (hold 1 s, let go) on a Settings row steps to the next value, through the "Saving in 3s" cancel window. Screen timeout steps 15s, 30s, 1m, 2m, 5m. Default channel steps through the channels configured on the node.
 13. **Chat** shows 5 messages on screen at once, with "Load more" below them. "Load more" appears only when there are more than 5 messages.
-14. **Phase 2 placeholders:** Send codes and Location "Send now" run the full cancel window but end with "Test only, not sent" (Phase 3 and Phase 4 make them real). Settings changes last until power-off (Phase 5 saves them).
+14. **Phase 2 placeholders:** Send codes and Location "Send now" run the full cancel window but end with "Test only, not sent" (Phase 3 and Phase 4 make them real). Settings changes last until power-off (Phase 5 saves them: item 29).
 15. **Home "Chat (N new)"** counts messages that arrived since Chat was last opened, so opening Chat resets it to 0. Each message's own `*` unread marker stays until that message is opened.
 16. **Backing out of an open message returns to the Chat list** (changed after the V3 test), with that message still highlighted, so a reader who opened a message, on purpose or by accident, can keep their place. With the two-stage hold (18): hold 1 s and let go in a message to go back to the Chat list; keep holding to 2 s to go Home. Opening a message stays the only way to read text longer than a list row (about 20 characters on the 128x64 screen). A message that fits on one screen shows "Hold: back" at the bottom.
 17. ~~**Double-click window is 200 ms** (`DOUBLE_CLICK_MS`), shortened from the spec's "about 350 ms" after the V3 test, so fast taps in Chat are less likely to open a message. Trial value: confirm on hardware, and again with gloves.~~ *(Superseded by 18.)*
@@ -105,3 +105,9 @@ Recorded 2026-12-17.
 ### UI design before Phase 5 (2026-12-22)
 
 27. **Boot screen:** a full-screen picture for 2.5 s: the SCOPE shield, "Mesh USF" and "SCOPE@USF" (option D of four sketches). It replaces the text boot screen, so the firmware version and the PIN no longer show there; the PIN is on Home, which follows.
+
+### Phase 5 decisions (2026-12-22)
+
+28. **Settings > Power off** (asked for by the PD). The fourth Settings row turns the whole board off with MeshCore's own `board.powerOff()` (ESP32-S3 deep sleep, nRF52840 System OFF): radio, Bluetooth, screen and GPS stop, with the battery still plugged in. It always shows the 3 s cancel countdown, even when Cancel window is Off, then "Power off / To turn back on, press RST" for 4 s, and waits up to 15 s for messages still going out and contacts not yet written. Only the RST button, or removing and reconnecting power, turns it back on; the main button does not. The chip is off, not disconnected, so the battery still drains very slowly.
+29. **Settings are saved the moment they change:** channel, screen timeout, cancel window and Auto location. A factory reset from the phone app puts them back to the defaults. If the saved channel is later deleted in the app, codes are not sent somewhere else: the radio says "Channel not set up".
+30. **Auto location left on starts again after power-on,** with the first post after a full interval (10 minutes), not straight away. GPS or the phone gets time to give a position, and power cycling cannot post more often than the limit.
