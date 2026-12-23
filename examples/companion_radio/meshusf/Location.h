@@ -1,19 +1,22 @@
 #pragma once
 
-// MeshUSF location: every GPS and position decision lives here (PLAN.md Phase 4).
+// MeshUSF location: every GPS and position decision lives here (PLAN.md Phase 4 and
+// Addendum 24, 25 and 32).
 //
 // Where a position comes from, in priority order:
-//   1. GPS      - the radio's own GPS has a current fix (T114). GPS is turned on at boot.
-//   2. PHONE    - the location the phone app last gave this radio over Bluetooth
-//                 (CMD_SET_ADVERT_LATLON) since power-on. The MeshUSF client sends the
-//                 phone's position automatically while connected.
-//   3. SAVED    - the node's stored location from before this power-on (also set by an app).
-//   4. NONE     - no location at all: nothing is sent.
+//   1. GPS      - the radio's own GPS (T114), if it worked one out in the last 2 minutes.
+//                 GPS is turned on at boot.
+//   2. PHONE    - the location a connected phone app gave this radio over Bluetooth
+//                 (CMD_SET_ADVERT_LATLON). The MeshUSF client sends the phone's position by
+//                 itself while connected, and repeats it when the phone is not moving.
+//   3. Whichever of those two is the most recent, however old, with its age.
+//   4. SAVED    - the node's stored location from before this power-on.
+//   5. NONE     - no location at all: nothing is sent.
 //
-// A position is posted as "POS <lat>,<lon>" with 5 decimals on the default channel, through
-// the same send path as the canned codes (so it also shows as yours in Chat and in the app).
-// Adverts already carry the node's location (sensors.node_lat/lon, which GPS keeps updated),
-// so no extra advert is sent.
+// A position is posted as "POS <lat>,<lon> (<source>)" with 5 decimals, for example
+// "POS 28.06410,-82.41330 (GPS)" or "(phone, 2h ago)" or "(saved, may be old)", so nobody
+// takes an old position for a live one. It goes through the same send path as the canned codes
+// (so it also shows as yours in Chat and in the app). No extra advert is sent.
 
 #include <stdint.h>
 #include "Send.h"
@@ -25,20 +28,65 @@ namespace meshusf {
 enum class LocSource : uint8_t { NONE, GPS, PHONE, SAVED };
 
 struct Position {
-  LocSource source;
-  double lat;
-  double lon;
+  LocSource source = LocSource::NONE;
+  double lat = 0.0;
+  double lon = 0.0;
+  bool live = false;        // GPS and PHONE: current, so no age is shown
+  uint32_t age_secs = 0;    // GPS and PHONE: how long ago it was measured. Unknown for SAVED
 };
 
 void locationBegin(MyMesh* mesh);
 
+// Call once per loop pass. `idle` is false while the button is in use (see clockLoop()).
+void locationLoop(bool idle);
+
+// Write a phone location that is not in flash yet (about to power off).
+void locationSave();
+
 Position currentPosition();
 
-// "GPS location", "Phone location", "Saved location", "No location set"
-const char* sourceLabel(LocSource source);
+// For the screen: "GPS location", "Phone, 2h ago", "Saved, may be old", "No location set"
+void describePosition(const Position& p, char* buf, int len);
 
-// Send "POS lat,lon" on channel_idx. `used` reports which position was sent.
+// Send the current position on channel_idx. `used` reports which position was sent.
 // Returns SendResult::NO_LOCATION when there is none.
 SendResult sendPosition(int channel_idx, Position& used);
+
+// --- the rules on their own, for test/location_test.cpp ---
+
+constexpr int POSITION_TEXT_LEN = 64;
+
+// A position and when it was measured (uptimeSecs()).
+struct Fix {
+  bool known = false;
+  double lat = 0.0;
+  double lon = 0.0;
+  uint32_t at = 0;
+};
+
+Position choosePosition(const Fix& gps, const Fix& phone, bool phone_connected,
+                        double saved_lat, double saved_lon, uint32_t uptime);
+
+// The message that goes on air. buf should hold POSITION_TEXT_LEN bytes.
+void positionText(const Position& p, char* buf, int len);
+
+// Decides when a location from the phone goes to flash. MeshCore writes every one it is given,
+// and the app sends one each time the phone moves and every few minutes when it does not. That
+// many writes would wear out the T114's flash, so write only if it moved, and not too often.
+class PhoneSaver {
+  double _lat = 0.0, _lon = 0.0;   // what is in flash
+  uint32_t _written_at = 0;
+  bool _written = false;           // written since power-on
+  bool _waiting = false;           // moved, but too soon after the last write
+
+  bool soonAfterLast(uint32_t uptime) const;
+
+public:
+  void begin(double lat, double lon) { _lat = lat; _lon = lon; }
+  bool writeNow(double lat, double lon, uint32_t uptime);   // a new location: write it now?
+  bool due(uint32_t uptime) const { return _waiting && !soonAfterLast(uptime); }
+  bool waiting() const { return _waiting; }
+  void written(double lat, double lon, uint32_t uptime);
+};
 
 }  // namespace meshusf

@@ -71,13 +71,14 @@ void SerialConsole::handleLine(char* line) {
     for (int k = 0; k < n; k++) {
       snprintf(text, sizeof(text), "message %lu", (unsigned long)(first + k));
       _store.add(MsgKind::DM, NO_CHANNEL, now, now, "Test", text);   // short, so rows differ on screen
+      if (_added) _added();
     }
     startOutput("musf: added %d test messages, store %d/%d\r\n", n, _store.count(), MESSAGE_STORE_SIZE);
   } else if (strcmp(arg, "clear") == 0) {
     _store.clear();
     startOutput("musf: store cleared\r\n");
   } else if (strcmp(arg, "state") == 0) {
-    char text[160] = "";
+    char text[280] = "";
     if (_describe) _describe(text, sizeof(text));
     startOutput("musf: %s\r\n", text);
   } else if (strncmp(arg, "press ", 6) == 0) {

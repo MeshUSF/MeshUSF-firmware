@@ -96,6 +96,8 @@ public:
   // MESHUSF: give the phone app a copy of a channel message this radio sent by itself,
   // in the same frame format as a received channel message (no new frame types).
   void queueSentChannelCopy(uint8_t channel_idx, uint32_t timestamp, const char* text);
+  // MESHUSF: put a queued copy into the form an older app reads. Returns its new length.
+  int sentCopyForOlderApp(uint8_t frame[], int len) const;
 #endif
 
   const char *getNodeName();

@@ -56,12 +56,16 @@ bool gpsEnsureOn(NodePrefs* prefs) {
 #endif
 }
 
-bool gpsFix(double& lat, double& lon) {
+bool gpsLastFix(double& lat, double& lon, uint32_t& when) {
   SensorManager& s = sensors;
   LocationProvider* gps = s.getLocationProvider();
-  if (gps == NULL || !gps->isGpsOn() || !gps->isValid()) return false;
-  lat = ((double)gps->getLatitude()) / 1000000.0;    // micro-degrees
-  lon = ((double)gps->getLongitude()) / 1000000.0;
+  if (gps == NULL) return false;
+  // isValid() is not used: it stays true if the GPS stops talking. The time of the fix does not lie.
+  LocationProvider::LastFix fix = gps->getLastFix();
+  if (!fix.valid) return false;
+  lat = ((double)fix.latitude) / 1000000.0;    // micro-degrees
+  lon = ((double)fix.longitude) / 1000000.0;
+  when = (uint32_t)fix.acquiredAt;
   return true;
 }
 

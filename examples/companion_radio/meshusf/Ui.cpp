@@ -1,6 +1,8 @@
 #include "Ui.h"
 #include "BoardAdapter.h"
 #include "CannedCodes.h"
+#include "Channels.h"
+#include "Format.h"
 #include "Send.h"
 #include "Location.h"
 #include "MeshUSF.h"
@@ -19,13 +21,6 @@ static char s_tr[200];
 
 static bool reached(uint32_t now, uint32_t t) { return (int32_t)(now - t) >= 0; }
 
-static void formatAge(uint32_t secs, char* buf, int len) {
-  if (secs < 60)          snprintf(buf, len, "%lus", (unsigned long)secs);
-  else if (secs < 3600)   snprintf(buf, len, "%lum", (unsigned long)(secs / 60));
-  else if (secs < 86400)  snprintf(buf, len, "%luh", (unsigned long)(secs / 3600));
-  else                    snprintf(buf, len, "%lud", (unsigned long)(secs / 86400));
-}
-
 static void formatTimeout(uint16_t secs, char* buf, int len) {
   if (secs < 60) snprintf(buf, len, "%us", (unsigned)secs);
   else           snprintf(buf, len, "%um", (unsigned)(secs / 60));
@@ -37,10 +32,51 @@ static const char* tr(DisplayDriver& d, const char* s, char* buf, int len) {
   return buf;
 }
 
+// Message text can hold line breaks. Show them as spaces, or the words around them join up.
+static void breaksToSpaces(char* s) {
+  for (; *s; s++) {
+    if ((uint8_t)*s < 0x20) *s = ' ';
+  }
+}
+
+// Width of text in pixels. The V3's font code wraps at the edge of the screen even while it
+// measures, so on its own it never reports more than one full line, however long the text is.
+// Measuring in short pieces gets past that.
+static int textWidth(DisplayDriver& d, const char* s) {
+  int whole = d.getTextWidth(s);
+  int sum = 0;
+  char piece[9];
+  while (*s) {
+    int n = 0;
+    while (*s && n < (int)sizeof(piece) - 1) piece[n++] = *s++;
+    piece[n] = 0;
+    sum += d.getTextWidth(piece);
+  }
+  return sum > whole ? sum : whole;
+}
+
+// Text that never takes more than max_w pixels: cut short with "..." if it has to be. (The
+// display's own drawTextEllipsized() has the same blind spot on the V3, so it is not used.)
+static void drawFit(DisplayDriver& d, int x, int y, int max_w, const char* s) {
+  if (textWidth(d, s) > max_w) {
+    static char cut[72];
+    int n = 0;
+    for (; s[n] && n < (int)sizeof(cut) - 5; n++) {   // one more character while it still fits
+      cut[n] = s[n];
+      strcpy(&cut[n + 1], "...");
+      if (textWidth(d, cut) > max_w) break;
+    }
+    strcpy(&cut[n], "...");
+    s = cut;
+  }
+  d.setCursor(x, y);
+  d.print(s);
+}
+
 // Centred text that falls back to left-aligned with "..." if it is too wide.
 static void drawCenteredFit(DisplayDriver& d, int y, const char* s) {
-  if ((int)d.getTextWidth(s) <= d.width()) d.drawTextCentered(d.width() / 2, y, s);
-  else d.drawTextEllipsized(0, y, d.width(), s);
+  if (textWidth(d, s) <= d.width()) d.drawTextCentered(d.width() / 2, y, s);
+  else drawFit(d, 0, y, d.width(), s);
 }
 
 // ---------------------------------------------------------------- setup and loop
@@ -51,11 +87,19 @@ void Ui::begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin) {
   _ble_pin = ble_pin;
   _toast[0] = 0;
   _action_label[0] = 0;
+  _action_to[0] = 0;
   _result_title[0] = 0;
-  _result_detail[0] = 0;
+  _result_line1[0] = 0;
+  _result_line2[0] = 0;
 
   uint32_t now = millis();
   loadSettings(_settings);
+  // A new radio, or settings saved before the channel's tag was: the channel in that slot now
+  // is the one meant. From here on, codes only go to that channel.
+  if (_settings.channel_tag == 0) {
+    _settings.channel_tag = channelTag(*_mesh, _settings.default_channel);
+    if (_settings.channel_tag != 0) saveSettings(_settings);
+  }
   // Auto location left on: wait a full interval before the first one. That gives GPS or the
   // phone time to give a position, and power cycling can't post more often than the limit.
   _next_auto_location = now + AUTO_LOCATION_INTERVAL_MS;
@@ -99,14 +143,52 @@ void Ui::loop() {
   }
 }
 
+// A new message goes in at the top and pushes every other one down a place. Keep the reader on
+// the message they were on, at the same height on the screen, so a hold always opens the one
+// they were looking at. One exception: with the top message highlighted and nobody pressing,
+// the highlight stays at the top, on the new message.
+void Ui::keepChatPlace(int before, uint32_t now) {
+  int count = _store->count();
+
+  if (_screen == Screen::CHAT_TEXT) {
+    _open_idx++;
+    if (_open_idx >= count) {   // it was the oldest, and the new message took its place
+      goHome();
+      return;
+    }
+    if (_chat_page > 0) _chat_page++;
+    if (_open_idx >= _chat_page + CHAT_PAGE_SIZE) _chat_page = _open_idx - CHAT_PAGE_SIZE + 1;
+    return;
+  }
+
+  if (_chat_page == 0 && _chat_sel == 0 && !_gestures.busy()) {
+    if ((uint32_t)(now - _top_new_at) >= CHAT_TOP_GRACE_MS) _top_new = 0;
+    _top_new++;                 // see handleGesture(): a press right after this meant the old one
+    _top_new_at = now;
+    return;
+  }
+
+  bool on_more = before > CHAT_PAGE_SIZE && _chat_sel >= chatRows(before);
+  int idx = _chat_page + _chat_sel + 1;        // where the highlighted message is now
+  if (idx >= count) idx = count - 1;           // it was the oldest, and is gone
+  if (_chat_page > 0) _chat_page++;            // the same messages stay in view
+
+  if (on_more) {                               // "Load more" stays highlighted
+    if (_chat_page >= count) _chat_page = 0;
+    _chat_sel = chatRows(count);
+    return;
+  }
+  if (_chat_page > idx) _chat_page = idx;
+  if (idx >= _chat_page + CHAT_PAGE_SIZE) _chat_page = idx - CHAT_PAGE_SIZE + 1;
+  _chat_sel = idx - _chat_page;
+}
+
 void Ui::onMessageAdded(bool incoming) {
   uint32_t now = millis();
 
-  // Keep the open message on screen: every new message pushes older ones down one index.
-  if (_screen == Screen::CHAT_TEXT) {
-    _open_idx++;
-    if (_open_idx >= _store->count()) goHome();   // it was the oldest and got overwritten
-  }
+  int before = _chat_count;
+  _chat_count = _store->count();
+  if (_screen == Screen::CHAT_LIST || _screen == Screen::CHAT_TEXT) keepChatPlace(before, now);
   _dirty = true;
   if (!incoming) return;   // our own message: no wake, no "New:"
 
@@ -136,7 +218,7 @@ void Ui::handleGesture(Gesture g, uint32_t now) {
     if (_screen == Screen::COUNTDOWN) {   // any press cancels
       _gestures.swallow();
       _action = Action::NONE;
-      showResult("Cancelled", "", now);
+      showResult("Cancelled", "", "", now);
       return;
     }
     if (_screen == Screen::RESULT) {      // any press dismisses
@@ -144,6 +226,14 @@ void Ui::handleGesture(Gesture g, uint32_t now) {
       _screen = _return_screen;
       return;
     }
+    // Pressed just as a new message took the top place in Chat: nobody can react that fast, so
+    // they meant the message that was there.
+    if (_screen == Screen::CHAT_LIST && _chat_page == 0 && _chat_sel == 0 && _top_new > 0
+        && (uint32_t)(now - _top_new_at) < CHAT_TOP_GRACE_MS) {
+      int last = chatRows(_store->count()) - 1;
+      if (last > 0) _chat_sel = _top_new < last ? _top_new : last;
+    }
+    _top_new = 0;
     return;
   }
 
@@ -191,9 +281,7 @@ void Ui::onSelect(uint32_t now) {
     case Screen::CHAT_LIST: {
       int count = _store->count();
       if (count == 0) break;
-      int on_page = count - _chat_page;
-      if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
-      if (_chat_sel < on_page) {                 // open a message (instant, no cancel window)
+      if (_chat_sel < chatRows(count)) {         // open a message (instant, no cancel window)
         _open_idx = _chat_page + _chat_sel;
         _store->markRead(_open_idx);
         _scroll = 0;
@@ -210,26 +298,36 @@ void Ui::onSelect(uint32_t now) {
     case Screen::CHAT_TEXT:
       // Nothing to select in a message, so this stage goes back to the Chat list with the
       // message still highlighted (the reader keeps their place). Holding on goes Home.
-      _chat_page = (_open_idx / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE;
+      if (_open_idx < _chat_page || _open_idx >= _chat_page + CHAT_PAGE_SIZE) {
+        _chat_page = (_open_idx / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE;
+      }
       _chat_sel = _open_idx - _chat_page;
       _screen = Screen::CHAT_LIST;
       break;
 
     case Screen::SEND:
-      startAction(Action::SEND_CODE, _send_sel, true, now);
-      break;
-
-    case Screen::LOCATION:
-      if (_loc_sel == 0) startAction(Action::LOCATION_SEND, 0, true, now);
+    case Screen::LOCATION: {
+      bool send = _screen == Screen::SEND || _loc_sel == 0;
+      if (send && targetChannel() < 0) {   // say so now, not after a countdown
+        _return_screen = _screen;
+        showNotSent(SendResult::NO_CHANNEL, now);
+      }
+      else if (_screen == Screen::SEND) startAction(Action::SEND_CODE, _send_sel, true, now);
+      else if (_loc_sel == 0) startAction(Action::LOCATION_SEND, 0, true, now);
       else startAction(Action::TOGGLE_AUTO, _settings.auto_location ? 0 : 1, false, now);
       break;
+    }
 
     case Screen::SETTINGS:
       if (_set_sel == 0) {
-        int next = nextChannel(_settings.default_channel);
-        if (next < 0 || next == _settings.default_channel) {
+        int current = targetChannel();
+        int next = nextChannel(current >= 0 ? current : _settings.default_channel);
+        if (next < 0) {
           _return_screen = Screen::SETTINGS;
-          showResult("No change", "Only one channel", now);
+          showResult("No channel", "Add one in the", "phone app", now, PROBLEM_SHOW_MS);
+        } else if (next == current) {
+          _return_screen = Screen::SETTINGS;
+          showResult("No change", "Only one channel", "", now);
         } else {
           startAction(Action::SET_CHANNEL, next, false, now);
         }
@@ -272,9 +370,7 @@ const char* Ui::selectLabel() const {
     case Screen::CHAT_LIST: {
       int count = _store->count();
       if (count == 0) return NULL;
-      int on_page = count - _chat_page;
-      if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
-      return _chat_sel < on_page ? "Open" : "More";
+      return _chat_sel < chatRows(count) ? "Open" : "More";
     }
     case Screen::CHAT_TEXT: return "Chat";
     case Screen::SEND:      return "Send";
@@ -302,6 +398,8 @@ void Ui::enterMenu(int home_item) {
     case 0:
       _chat_page = 0;
       _chat_sel = 0;
+      _chat_count = _store->count();
+      _top_new = 0;
       _chat_seen_added = _store->totalAdded();   // opening Chat clears the Home "N new" count
       _screen = Screen::CHAT_LIST;
       break;
@@ -321,8 +419,15 @@ void Ui::goHome() {
 void Ui::startAction(Action a, int arg, bool is_send, uint32_t now) {
   _action = a;
   _action_arg = arg;
+  _action_tag = a == Action::SET_CHANNEL ? channelTag(*_mesh, arg) : _settings.channel_tag;
   _action_is_send = is_send;
   describeAction(a, arg, _action_label, sizeof(_action_label));
+  _action_to[0] = 0;
+  if (is_send) {
+    char name[32];
+    targetName(name, sizeof(name));
+    snprintf(_action_to, sizeof(_action_to), "To: %s", name);
+  }
   _return_screen = _screen;
 
   // Settings > Cancel window: Off. Power off always gets the countdown: turning the radio
@@ -336,24 +441,26 @@ void Ui::startAction(Action a, int arg, bool is_send, uint32_t now) {
 }
 
 void Ui::runAction(uint32_t now) {
-  char detail[40];
+  // The phone app can change the channels during the countdown, so look the channel up again:
+  // the code goes to the one the screen named, or nowhere.
+  int to = findChannel(*_mesh, _action_tag, _settings.default_channel);
   switch (_action) {
     case Action::SEND_CODE: {   // to the default channel, like the phone app would
-      SendResult r = sendChannelText(_settings.default_channel, CANNED_CODES[_action_arg]);
-      if (r == SendResult::SENT) {
-        showResult("Sent", _action_label, now);          // channel messages have no ack
-      } else {
-        snprintf(detail, sizeof(detail), "%s", r == SendResult::NO_CHANNEL ? "Channel not set up" : "Radio busy, try again");
-        showResult("Not sent", detail, now);
-      }
+      SendResult r = sendChannelText(to, CANNED_CODES[_action_arg]);
+      if (r == SendResult::SENT) showResult("Sent", _action_label, _action_to, now);   // channel messages have no ack
+      else showNotSent(r, now);
       break;
     }
     case Action::LOCATION_SEND: {   // GPS, else phone, else saved location
       Position used;
-      SendResult r = sendPosition(_settings.default_channel, used);
-      if (r == SendResult::SENT) showResult("Sent", sourceLabel(used.source), now);
-      else if (r == SendResult::NO_LOCATION) showResult("Not sent", "No location set", now);
-      else showResult("Not sent", r == SendResult::NO_CHANNEL ? "Channel not set up" : "Radio busy, try again", now);
+      SendResult r = sendPosition(to, used);
+      if (r == SendResult::SENT) {
+        char from[24];
+        describePosition(used, from, sizeof(from));
+        showResult("Sent", from, _action_to, now);
+      } else {
+        showNotSent(r, now);
+      }
       break;
     }
     case Action::TOGGLE_AUTO:
@@ -362,7 +469,12 @@ void Ui::runAction(uint32_t now) {
       saveAndShow(now);
       break;
     case Action::SET_CHANNEL:
+      if (_action_tag == 0 || channelTag(*_mesh, _action_arg) != _action_tag) {
+        showResult("Not saved", "The phone changed", "the channels", now, PROBLEM_SHOW_MS);
+        break;
+      }
       _settings.default_channel = (uint8_t)_action_arg;
+      _settings.channel_tag = _action_tag;
       saveAndShow(now);
       break;
     case Action::SET_TIMEOUT:
@@ -388,15 +500,28 @@ void Ui::runAction(uint32_t now) {
 
 // The setting is already in use; keep it for the next power-on too.
 void Ui::saveAndShow(uint32_t now) {
-  showResult(saveSettings(_settings) ? "Saved" : "Not saved", _action_label, now);
+  showResult(saveSettings(_settings) ? "Saved" : "Not saved", _action_label, "", now);
 }
 
-void Ui::showResult(const char* title, const char* detail, uint32_t now) {
+void Ui::showResult(const char* title, const char* line1, const char* line2, uint32_t now,
+                    uint32_t for_ms) {
   copyUtf8(_result_title, sizeof(_result_title), title);
-  copyUtf8(_result_detail, sizeof(_result_detail), detail);
-  _result_until = now + RESULT_SHOW_MS;
+  copyUtf8(_result_line1, sizeof(_result_line1), line1);
+  copyUtf8(_result_line2, sizeof(_result_line2), line2);
+  _result_until = now + for_ms;
+  if ((int32_t)(_result_until - _off_at) > 0) _off_at = _result_until;   // stays on to be read
   _screen = Screen::RESULT;
   _dirty = true;
+}
+
+void Ui::showNotSent(SendResult r, uint32_t now) {
+  if (r == SendResult::NO_CHANNEL) {
+    showResult("Not sent", "No channel set. See", "Settings > Channel", now, PROBLEM_SHOW_MS);
+  } else if (r == SendResult::NO_LOCATION) {
+    showResult("Not sent", "No location set", "", now, PROBLEM_SHOW_MS);
+  } else {
+    showResult("Not sent", "Radio busy, try again", "", now, PROBLEM_SHOW_MS);
+  }
 }
 
 // ---------------------------------------------------------------- timers
@@ -435,7 +560,7 @@ void Ui::runTimers(uint32_t now) {
   // Chat as yours). Skipped when there is no location yet.
   if (_settings.auto_location && reached(now, _next_auto_location)) {
     Position used;
-    sendPosition(_settings.default_channel, used);
+    sendPosition(targetChannel(), used);
     _next_auto_location = now + AUTO_LOCATION_INTERVAL_MS;
   }
   if (_toast[0] && reached(now, _toast_until)) {
@@ -448,31 +573,41 @@ void Ui::runTimers(uint32_t now) {
       _phone_connected = c;
       _dirty = true;
     }
+    bool plugged = hw::externalPower();
+    if (plugged != _plugged) {
+      _plugged = plugged;
+      _battery.reset();          // charging changes the voltage at once: show the new level soon
+      _next_batt_check = now;
+      _dirty = true;
+    }
     _next_status_poll = now + STATUS_POLL_MS;
   }
 
-#ifdef AUTO_SHUTDOWN_MILLIVOLTS
-  // Same rule as the stock UI: shut down below the threshold unless on external power.
   if (_screen != Screen::LOW_BATTERY && _screen != Screen::POWER_OFF && reached(now, _next_batt_check)) {
-    _next_batt_check = now + 8000;
+    _next_batt_check = now + BATTERY_POLL_MS;
     uint16_t mv = hw::battMilliVolts();
+    _battery.add(mv);
+#ifdef AUTO_SHUTDOWN_MILLIVOLTS
+    // Same rule as the stock UI: shut down below the threshold unless on external power.
     if (mv > 0 && mv < AUTO_SHUTDOWN_MILLIVOLTS && !hw::externalPower()) {
       _screen = Screen::LOW_BATTERY;
       _shutdown_at = now + 3000;   // show the warning, without blocking the loop
       wakeScreen(now, 10000);
     }
+#endif
   }
   if (_screen == Screen::LOW_BATTERY && reached(now, _shutdown_at)) {
     d->turnOff();
+    saveBeforePowerOff();
     hw::powerOff();
   }
-#endif
 
   // Settings > Power off. Wait for messages still going out and contacts not yet written
   // (MeshCore writes those a few seconds late), so nothing is lost.
   if (_screen == Screen::POWER_OFF && reached(now, _shutdown_at)
       && (!hasPendingWork() || reached(now, _shutdown_at + POWER_OFF_MAX_MS - POWER_OFF_SHOW_MS))) {
     d->turnOff();
+    saveBeforePowerOff();
     hw::powerOff();   // does not return
   }
 
@@ -517,8 +652,8 @@ void Ui::render(uint32_t now) {
       snprintf(right, sizeof(right), "%d/%d", _send_sel + 1, SEND_ITEMS);
       drawHeader(d, "Send", right);
       drawList(d, SEND_ITEMS, _send_sel);
-      char ch[24];
-      channelName(_settings.default_channel, ch, sizeof(ch));
+      char ch[32];
+      targetName(ch, sizeof(ch));
       snprintf(footer, sizeof(footer), "To: %s", ch);
       drawFooter(d, footer);
       break;
@@ -527,7 +662,9 @@ void Ui::render(uint32_t now) {
       snprintf(right, sizeof(right), "%d/%d", _loc_sel + 1, LOCATION_ITEMS);
       drawHeader(d, "Location", right);
       drawList(d, LOCATION_ITEMS, _loc_sel);
-      drawFooter(d, sourceLabel(currentPosition().source));   // where "Send now" would get it
+      if (targetChannel() < 0) snprintf(footer, sizeof(footer), "No channel set");
+      else describePosition(currentPosition(), footer, sizeof(footer));   // what "Send now" would send
+      drawFooter(d, footer);
       break;
     case Screen::SETTINGS:
       snprintf(right, sizeof(right), "%d/%d", _set_sel + 1, SETTINGS_ITEMS);
@@ -538,7 +675,7 @@ void Ui::render(uint32_t now) {
       drawCountdown(d, now);
       break;
     case Screen::RESULT:
-      drawCentered(d, _result_title, _result_detail, "");
+      drawCentered(d, _result_title, _result_line1, _result_line2);
       break;
     case Screen::RECOVERY:
       drawHeader(d, "Recovery mode", "");
@@ -564,7 +701,7 @@ void Ui::render(uint32_t now) {
     d.setColor(UIColor::primary_txt);
     d.fillRect(0, FOOTER_Y, d.width(), d.height() - FOOTER_Y);
     d.setColor(UIColor::window_bkg);
-    d.drawTextEllipsized(1, FOOTER_Y, d.width() - 2, tr(d, _toast, s_tr, sizeof(s_tr)));
+    drawFit(d, 1, FOOTER_Y, d.width() - 2, tr(d, _toast, s_tr, sizeof(s_tr)));
     d.setColor(UIColor::primary_txt);
   }
 
@@ -581,7 +718,7 @@ void Ui::drawHeader(DisplayDriver& d, const char* left, const char* right) {
     d.setCursor(d.width() - rw, 1);
     d.print(rbuf);
   }
-  d.drawTextEllipsized(0, 1, d.width() - rw - 4, tr(d, left, s_tr, sizeof(s_tr)));
+  drawFit(d, 0, 1, d.width() - rw - 4, tr(d, left, s_tr, sizeof(s_tr)));
   d.fillRect(0, HEADER_H, d.width(), 1);
 }
 
@@ -594,7 +731,7 @@ void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected, int
   } else {
     d.setColor(UIColor::primary_txt);
   }
-  d.drawTextEllipsized(2, y + 1, d.width() - 4, tr(d, text, s_tr, sizeof(s_tr)));
+  drawFit(d, 2, y + 1, d.width() - 4, tr(d, text, s_tr, sizeof(s_tr)));
   d.setColor(UIColor::primary_txt);
 }
 
@@ -608,7 +745,7 @@ void Ui::drawList(DisplayDriver& d, int count, int sel, int rows, int row_h) {
 
 void Ui::drawFooter(DisplayDriver& d, const char* text) {
   d.setColor(UIColor::primary_txt);
-  d.drawTextEllipsized(0, FOOTER_Y, d.width(), tr(d, text, s_tr, sizeof(s_tr)));
+  drawFit(d, 0, FOOTER_Y, d.width(), tr(d, text, s_tr, sizeof(s_tr)));
 }
 
 void Ui::drawBar(DisplayDriver& d, float fraction) {
@@ -663,12 +800,13 @@ void Ui::drawHoldOverlay(DisplayDriver& d, const HoldState& h, uint32_t now) {
   }
 
   if (h.stage == 2 && back) {                            // say what holding on will do
-    char top[24];
+    char top[28];
     snprintf(top, sizeof(top), "Keep holding: %s", back);
+    if (textWidth(d, top) > w - 2) snprintf(top, sizeof(top), "Hold more: %s", back);   // "Recovery" on the V3
     d.setColor(UIColor::primary_txt);
     d.fillRect(0, 0, w, HEADER_H);
     d.setColor(UIColor::window_bkg);
-    d.drawTextEllipsized(1, 1, w - 2, top);
+    drawFit(d, 1, 1, w - 2, top);
     d.setColor(UIColor::primary_txt);
   }
 }
@@ -686,6 +824,7 @@ void Ui::drawHome(DisplayDriver& d) {
   char right[8];
   snprintf(right, sizeof(right), "%d/%d", _home_sel + 1, HOME_ITEMS);
   drawHeader(d, "MeshUSF", right);
+  drawBattery(d, d.width() - (int)d.getTextWidth(right) - 7);
   drawList(d, HOME_ITEMS, _home_sel);
 
   char footer[24] = "";
@@ -694,9 +833,42 @@ void Ui::drawHome(DisplayDriver& d) {
   if (footer[0]) drawFooter(d, footer);
 }
 
+static const uint8_t BOLT_ICON[] = { 0x10, 0x20, 0x60, 0xF8, 0x30, 0x20, 0x40 };   // 5x7: plugged in
+
+// Battery on Home, ending at x = right: a bolt while plugged in, a battery picture, and "87%",
+// or "LOW" in inverse when it is close to giving out.
+void Ui::drawBattery(DisplayDriver& d, int right) {
+  if (!_battery.known()) return;
+  bool low = _battery.low() && !_plugged;
+  char text[8];
+  if (low) snprintf(text, sizeof(text), "LOW");
+  else snprintf(text, sizeof(text), "%d%%", _battery.percent());
+
+  d.setColor(UIColor::primary_txt);
+  int x = right - (int)d.getTextWidth(text);
+  if (low) {
+    d.fillRect(x - 1, 0, right - x + 2, HEADER_H - 1);
+    d.setColor(UIColor::window_bkg);
+  }
+  d.setCursor(x, 1);
+  d.print(text);
+  d.setColor(UIColor::primary_txt);
+
+  const int W = 13, H = 7;                       // outline, without the 1-pixel tip
+  x -= W + 4;
+  d.drawRect(x, 1, W, H);
+  d.fillRect(x + W, 3, 1, H - 4);
+  int fill = low ? 1 : (_battery.percent() * (W - 4) + 50) / 100;
+  if (fill > 0) d.fillRect(x + 2, 3, fill, H - 4);
+  if (_plugged) d.drawXbm(x - 7, 1, BOLT_ICON, 8, sizeof(BOLT_ICON));
+}
+
 void Ui::drawChatList(DisplayDriver& d) {
   int count = _store->count();
+  _chat_count = count;
   if (count == 0) {
+    _chat_page = 0;
+    _chat_sel = 0;
     drawHeader(d, "Chat", "0/0");
     d.setColor(UIColor::primary_txt);
     drawCenteredFit(d, 30, "No messages yet");
@@ -768,9 +940,9 @@ void Ui::drawChatText(DisplayDriver& d, uint32_t now) {
     int pw = d.getTextWidth(pos);
     d.setCursor(d.width() - pw, FOOTER_Y);
     d.print(pos);
-    d.drawTextEllipsized(0, FOOTER_Y, d.width() - pw - 4, at_end ? "Press: top" : "Press: more");
+    drawFit(d, 0, FOOTER_Y, d.width() - pw - 4, at_end ? "Press: top" : "Press: more");
   } else {
-    d.drawTextEllipsized(0, FOOTER_Y, d.width(), "Hold: back");
+    drawFit(d, 0, FOOTER_Y, d.width(), "Hold: back");
   }
 }
 
@@ -779,7 +951,9 @@ void Ui::wrapOpenMessage(DisplayDriver& d) {
   _line_count = 0;
   const StoredMsg* m = _store->get(_open_idx);
   if (m == NULL) return;
-  d.translateUTF8ToBlocks(_disp_text, m->text, sizeof(_disp_text));
+  snprintf(s_tr, sizeof(s_tr), "%s", m->text);
+  breaksToSpaces(s_tr);
+  d.translateUTF8ToBlocks(_disp_text, s_tr, sizeof(_disp_text));
 
   const int max_w = d.width() - 2;
   int pos = 0;
@@ -793,7 +967,7 @@ void Ui::wrapOpenMessage(DisplayDriver& d) {
       int len = end - pos + 1;
       memcpy(s_label, &_disp_text[pos], len);
       s_label[len] = 0;
-      if ((int)d.getTextWidth(s_label) > max_w) break;
+      if (textWidth(d, s_label) > max_w) break;
       if (_disp_text[end] == ' ') last_space = end;
       end++;
     }
@@ -824,24 +998,29 @@ void Ui::drawCountdown(DisplayDriver& d, uint32_t now) {
   snprintf(title, sizeof(title), "%s in %ds", doing, secs);
   snprintf(big, sizeof(big), "%d", secs);
 
+  // Sending also says where to, on a line of its own so that neither gets cut off.
+  bool two = _action_to[0] != 0;
   d.setColor(UIColor::primary_txt);
   drawCenteredFit(d, 1, title);
-  drawCenteredFit(d, 14, tr(d, _action_label, s_tr, sizeof(s_tr)));
+  drawCenteredFit(d, two ? 12 : 14, tr(d, _action_label, s_tr, sizeof(s_tr)));
+  if (two) drawCenteredFit(d, 22, tr(d, _action_to, s_tr, sizeof(s_tr)));
   d.setTextSize(2);
-  drawCenteredFit(d, 26, big);
+  drawCenteredFit(d, two ? 32 : 26, big);
   d.setTextSize(1);
-  drawCenteredFit(d, 45, "Press any to cancel");
+  drawCenteredFit(d, two ? 48 : 45, "Press any to cancel");
   drawBar(d, (float)remaining / (float)CANCEL_WINDOW_MS);   // drains to empty
 }
 
 // ---------------------------------------------------------------- labels
 
+int Ui::chatRows(int count) const {
+  int n = count - _chat_page;
+  return n > CHAT_PAGE_SIZE ? CHAT_PAGE_SIZE : (n < 0 ? 0 : n);
+}
+
 int Ui::chatItemCount() const {
   int count = _store->count();
-  if (count == 0) return 0;
-  int on_page = count - _chat_page;
-  if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
-  return on_page + (count > CHAT_PAGE_SIZE ? 1 : 0);   // "Load more" only when there is more
+  return chatRows(count) + (count > CHAT_PAGE_SIZE ? 1 : 0);   // "Load more" only when there is more
 }
 
 void Ui::itemLabel(Screen s, int i, char* buf, int len) {
@@ -864,9 +1043,7 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       break;
     }
     case Screen::CHAT_LIST: {
-      int on_page = _store->count() - _chat_page;
-      if (on_page > CHAT_PAGE_SIZE) on_page = CHAT_PAGE_SIZE;
-      if (i < on_page) {
+      if (i < chatRows(_store->count())) {
         const StoredMsg* m = _store->get(_chat_page + i);
         if (m && m->outgoing) {          // yours: ">" marker and "Me" (">Me>Bob" for a DM)
           if (m->kind == MsgKind::CHANNEL) snprintf(buf, len, ">Me: %s", m->text);
@@ -875,6 +1052,7 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
           snprintf(buf, len, "%c%s%s%s", m->read ? ' ' : '*', m->sender,
                    m->sender[0] ? ": " : "", m->text);
         }
+        breaksToSpaces(buf);
       } else {
         snprintf(buf, len, "Load more: next %d", CHAT_PAGE_SIZE);
       }
@@ -890,7 +1068,7 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
     case Screen::SETTINGS:
       if (i == 0) {
         char ch[32];
-        channelName(_settings.default_channel, ch, sizeof(ch));
+        targetName(ch, sizeof(ch));
         snprintf(buf, len, "Channel: %s", ch);
       } else if (i == 1) {
         formatTimeout(SCREEN_TIMEOUT_SECS[_settings.timeout_idx], tmp, sizeof(tmp));
@@ -904,6 +1082,16 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
     default:
       break;
   }
+}
+
+int Ui::targetChannel() {
+  return findChannel(*_mesh, _settings.channel_tag, _settings.default_channel);
+}
+
+void Ui::targetName(char* buf, int len) {
+  int idx = targetChannel();
+  if (idx >= 0) channelName(idx, buf, len);
+  else snprintf(buf, len, "not set");
 }
 
 void Ui::channelName(int idx, char* buf, int len) {
@@ -930,12 +1118,10 @@ void Ui::describeAction(Action a, int arg, char* buf, int len) {
   char tmp[32];
   switch (a) {
     case Action::SEND_CODE:
-      channelName(_settings.default_channel, tmp, sizeof(tmp));
-      snprintf(buf, len, "%s > %s", CANNED_CODES[arg], tmp);
+      snprintf(buf, len, "%s", CANNED_CODES[arg]);
       break;
     case Action::LOCATION_SEND:
-      channelName(_settings.default_channel, tmp, sizeof(tmp));
-      snprintf(buf, len, "Location > %s", tmp);
+      snprintf(buf, len, "Location");
       break;
     case Action::TOGGLE_AUTO:
       snprintf(buf, len, "Auto: %s", arg ? "On" : "Off");
@@ -970,10 +1156,13 @@ void Ui::describeState(char* buf, int len) {
   if (sel >= 0) itemLabel(_screen, sel, item, sizeof(item));
   else if (_screen == Screen::COUNTDOWN) snprintf(item, sizeof(item), "%s", _action_label);
   else if (_screen == Screen::RESULT) snprintf(item, sizeof(item), "%s", _result_title);
-  char saved[SETTINGS_TEXT_LEN];
+  char saved[SETTINGS_TEXT_LEN], pos[24];
   encodeSettings(_settings, saved, sizeof(saved));
-  snprintf(buf, len, "screen %s \"%s\" display %s phone %s settings %s", names[(int)_screen], item,
-           hw::display() && hw::display()->isOn() ? "on" : "off", _phone_connected ? "yes" : "no", saved);
+  describePosition(currentPosition(), pos, sizeof(pos));
+  snprintf(buf, len, "screen %s \"%s\" display %s phone %s settings %s battery %umV %d%% plugged %s location \"%s\" clock %lu",
+           names[(int)_screen], item, hw::display() && hw::display()->isOn() ? "on" : "off",
+           _phone_connected ? "yes" : "no", saved, (unsigned)_battery.milliVolts(), _battery.percent(),
+           _plugged ? "yes" : "no", pos, (unsigned long)_mesh->getRTCClock()->getCurrentTime());
 }
 
 }  // namespace meshusf

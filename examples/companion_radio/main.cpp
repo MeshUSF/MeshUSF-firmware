@@ -326,7 +326,7 @@ void setup() {
 
 #ifdef DISPLAY_CLASS
 #ifdef MESHUSF_UI  // MESHUSF: the MeshUSF UI takes the display, button and listener instead of ui_task
-  meshusf::begin(the_mesh, disp, &interface_manager);
+  meshusf::begin(the_mesh, store, disp, &interface_manager);
 #else
   ui_task.begin(disp, &sensors, the_mesh.getNodePrefs(), &interface_manager, &the_mesh, the_mesh.getBLEPin(), FIRMWARE_VERSION, FIRMWARE_BUILD_DATE);
   the_mesh.setListener(&ui_task);

@@ -23,13 +23,15 @@ bool buttonPressed();          // raw (undebounced) user button state
 void simulatePress(uint32_t ms); // bench test: act as if the button is held for this long
 bool phoneConnected();         // a phone app is connected over BLE
 uint16_t battMilliVolts();
-bool externalPower();
+bool externalPower();          // plugged in. The V3 cannot tell: always false there
 void powerOff();
 
 // GPS (only boards built with ENV_INCLUDE_GPS have it; elsewhere these are no-ops)
 bool hasGps();
 bool gpsEnsureOn(NodePrefs* prefs);         // turn GPS on if off; true if prefs changed
-bool gpsFix(double& lat, double& lon);      // GPS on and a current valid fix
+// The last position GPS worked out since power-on, however old. `when` is its millis() time, so
+// it changes with every new one. False if there has not been one.
+bool gpsLastFix(double& lat, double& lon, uint32_t& when);
 void savedLocation(double& lat, double& lon);  // the node's location (adverts use it)
 
 }  // namespace hw

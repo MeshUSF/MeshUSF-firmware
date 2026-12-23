@@ -2,14 +2,16 @@
 // run it on a computer.
 
 #include "Settings.h"
+#include "Channels.h"
 #include <stdio.h>
 
 namespace meshusf {
 
 void encodeSettings(const UiSettings& s, char* buf, int len) {
   int idx = s.timeout_idx < SCREEN_TIMEOUT_COUNT ? s.timeout_idx : SCREEN_TIMEOUT_DEFAULT_IDX;
-  snprintf(buf, len, "c%ut%uw%ua%u", (unsigned)s.default_channel, (unsigned)SCREEN_TIMEOUT_SECS[idx],
-           s.cancel_window ? 1u : 0u, s.auto_location ? 1u : 0u);
+  int n = snprintf(buf, len, "c%ut%uw%ua%u", (unsigned)s.default_channel, (unsigned)SCREEN_TIMEOUT_SECS[idx],
+                   s.cancel_window ? 1u : 0u, s.auto_location ? 1u : 0u);
+  if (s.channel_tag != 0 && n > 0 && n < len) snprintf(buf + n, len - n, "k%lu", (unsigned long)s.channel_tag);
 }
 
 // Reads "<letter><number>" at *p and moves past it. False if it is not there.
@@ -35,6 +37,7 @@ void decodeSettings(const char* text, UiSettings& s) {
   }
   if (field(p, 'w', 1, v)) s.cancel_window = v != 0;
   if (field(p, 'a', 1, v)) s.auto_location = v != 0;
+  if (field(p, 'k', CHANNEL_TAG_MAX, v)) s.channel_tag = v;   // not in settings saved before it was added
 }
 
 }  // namespace meshusf

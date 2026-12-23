@@ -144,7 +144,6 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 |---|---|---|---|---|---|
 | 1 | `Heltec_v3_meshusf_ble` | 205,724 B (62.8%) | +10,632 | 1,683,057 B (50.4%) | +2,960 |
 | 1 | `Heltec_t114_meshusf_ble` | 158,740 B (67.4%), 76,780 B free | +10,640 | 454,964 B (63.8%) | +2,660 |
-
 | 2 | `Heltec_v3_meshusf_ble` | 206,620 B (63.1%) | +896 | 1,684,329 B (50.4%) | +1,272 |
 | 2 | `Heltec_t114_meshusf_ble` | 159,652 B (67.8%), 75,868 B free | +912 | 454,892 B (63.8%) | -72 |
 | 3 | `Heltec_v3_meshusf_ble` | 206,828 B (63.1%) | +208 | 1,685,625 B (50.4%) | +1,296 |
@@ -155,6 +154,8 @@ Change is against the previous MeshUSF build (or the stock baseline for Phase 1)
 | Boot screen | `Heltec_t114_meshusf_ble` | 159,860 B (67.9%), 75,660 B free | +0 | 458,220 B (64.3%) | +944 |
 | 5 | `Heltec_v3_meshusf_ble` | 206,852 B (63.1%) | +24 | 1,689,609 B (50.6%) | +1,936 |
 | 5 | `Heltec_t114_meshusf_ble` | 159,876 B (67.9%), 75,644 B free | +16 | 460,332 B (64.6%) | +2,112 |
+| Bug fixes, battery | `Heltec_v3_meshusf_ble` | 207,188 B (63.2%) | +336 | 1,694,709 B (50.7%) | +5,100 |
+| Bug fixes, battery | `Heltec_t114_meshusf_ble` | 160,212 B (68.0%), 75,308 B free | +336 | 465,996 B (65.4%) | +5,664 |
 
 Phase 3 adds 200 B RAM for the per-message "outgoing" flag (StoredMsg grows from 204 to 208 bytes with padding). Phase 1 RAM is almost all the message store: 50 x 204-byte `StoredMsg`, plus 384 bytes of console buffers. Phase 2 adds the UI (about 900 B RAM). Its flash cost is offset by the stock `UITask` code the linker can now drop, because MeshUSF no longer calls it. Stock envs rebuilt after each phase's hooks still match the baseline exactly.
 
@@ -166,27 +167,33 @@ All files are in `examples/companion_radio/meshusf/` and built only by the MeshU
 |---|---|
 | `MeshUSF.h/.cpp` | Entry points the hooks call: `meshusf::begin()`, `meshusf::loop()`, `meshusf::store()`. Owns all MeshUSF state as static objects. |
 | `Config.h` | Every UI timing and layout constant: `SELECT_HOLD_MS` (1000), `BACK_HOLD_MS` (2000), cancel window, screen timeouts, 128x64 row positions. |
-| `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery, power off, GPS fix / GPS on / saved location. Move to a new board by changing this file. |
+| `BoardAdapter.h/.cpp` | The only MeshUSF file that includes `target.h`: user button, display pointer, phone connection, battery voltage, plugged in, power off, last GPS fix and when it was / GPS on / saved location. Move to a new board by changing this file. |
 | `Gestures.h/.cpp` | One-button gesture detector: debounce; SHORT (tap, on release); SELECT (held 1 s, then released); BACK (still held at 2 s, fires while held, only where the screen has a back); DOWN edge for wake and cancel; hold-bar stage and progress. No double or triple press. |
-| `Ui.h/.cpp` | The UI controller: Home, Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown, Power off. |
-| `Settings.h/.cpp`, `SettingsText.cpp` | Settings that survive power-off. Saved as one short text (`c0t30w1a0` = channel, timeout in seconds, cancel window, Auto location) under the key `musf` in the `custom` section of MeshCore's `/prefs.json`, written with `MyMesh::savePrefs()`. Damaged or missing fields fall back to the defaults. |
+| `Ui.h/.cpp` | The UI controller: Home (with the battery), Chat (list, Load more, full text with scroll), Send, Location, Settings, cancel window, result messages, screen timeout, message wake, recovery mode, low-battery shutdown, Power off. `keepChatPlace()` keeps the highlighted or open message when a new one arrives. `textWidth()` and `drawFit()` replace the display's own measuring, which on the V3 never reports more than one line. |
+| `Battery.h/.cpp` | Battery percentage: the middle of the last 5 readings, in steps of at least 3, so it does not flicker. Same formula as the stock UI and the phone app. |
+| `Channels.h/.cpp`, `ChannelTag.cpp` | Which channel codes go to: a 24-bit tag made from the channel's key, and the search for the slot that holds that channel now. |
+| `Clock.h/.cpp`, `ClockRules.cpp` | Saves the clock in a file of its own, `/musf_clock` (8 bytes, with a check value), and moves the clock forward to it at power-on. Also `uptimeSecs()`. |
+| `Format.h/.cpp` | `formatAge()`: "45s", "12m", "2h", "5d". |
+| `Settings.h/.cpp`, `SettingsText.cpp` | Settings that survive power-off. Saved as one short text (`c0t30w1a0k2485799` = channel slot, timeout in seconds, cancel window, Auto location, channel tag) under the key `musf` in the `custom` section of MeshCore's `/prefs.json`, written with `MyMesh::savePrefs()`. Damaged or missing fields fall back to the defaults. |
 | `CannedCodes.h` | **The file the PD edits**: the 5 code texts, fixed order, with build-time checks (count, non-empty, length <= 100). |
 | `SplashBitmap.h` | Boot screen picture: 128x64, 1 bit per pixel, 1,024 bytes in flash, drawn with `DisplayDriver::drawXbm`. Text is part of the picture, so both boards show the same thing. |
 | `Send.h/.cpp` | Transmit path. `sendChannelText()` calls `BaseChatMesh::sendGroupMessage` exactly as the phone app path does (MyMesh `CMD_SEND_CHANNEL_TXT_MSG`), with the radio's own unique timestamp. No phone needed. |
-| `Location.h/.cpp` | All position logic: GPS fix, else phone-set location, else saved, else none. Formats and sends "POS lat,lon" (5 decimals) through `sendChannelText`. Turns GPS on at boot on GPS boards. |
+| `Location.h/.cpp`, `LocationRules.cpp` | All position logic: live GPS, else live phone, else the more recent of the two, else saved, else none (PLAN.md Addendum 32). Formats and sends "POS lat,lon (source, age)" (5 decimals) through `sendChannelText`. Turns GPS on at boot on GPS boards. Decides which phone locations are written to flash. |
 | `MessageStore.h/.cpp` | Fixed 50-message RAM ring buffer, received and own (`outgoing`) messages in arrival order. Index 0 is newest; full means the oldest is overwritten. `copyUtf8()` truncates on a character boundary. |
 | `StoreListener.h/.cpp` | Takes MyMesh's single listener slot, records plain-text DMs, room and channel messages, then tells the UI. Channel text `"Name: msg"` is split into sender and body. Other events fall through to `MeshEventListener`'s empty defaults. |
-| `SerialConsole.h/.cpp` | `musf dump / fill / clear / state / press / help` on USB serial. `musf state` prints the screen, selected row and settings; `musf press <ms>` acts as the button, so a script can test the UI. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
+| `SerialConsole.h/.cpp` | `musf dump / fill / clear / state / press / help` on USB serial. `musf fill` adds test messages as if they had just arrived; `musf state` prints the screen, selected row, settings, battery, location source and clock; `musf press <ms>` acts as the button, so a script can test the UI. Writes at most `Serial.availableForWrite()` bytes per loop pass, so it never blocks. |
 | `test/gestures_test.cpp` | Host-side test of `Gestures` (run command at the top of the file). Not compiled into firmware. |
-| `test/settings_test.cpp` | Host-side test of the saved-settings text, including damaged values. Not compiled into firmware. |
+| `test/settings_test.cpp`, `battery_test.cpp`, `clock_test.cpp`, `location_test.cpp` | Host-side tests of the saved-settings text (including damaged values) and channel tag, the battery percentage, the clock rules, and the location rules and wording. Not compiled into firmware. The files with the rules (`SettingsText`, `ChannelTag`, `Battery`, `ClockRules`, `LocationRules`, `Format`) use no Arduino or MeshCore code, so they run on a computer. |
 
 Hooks in stock files (all `#ifdef MESHUSF_UI`, marked `// MESHUSF`):
 
-- `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
+- `examples/companion_radio/main.cpp`: include `meshusf/MeshUSF.h`. In `setup()`, `meshusf::begin(the_mesh, store, disp, &interface_manager)` runs **instead of** `ui_task.begin(...)` and `setListener(&ui_task)`. In `loop()`, `meshusf::loop()` runs instead of `ui_task.loop()`. With the flag off, the stock lines run unchanged.
 - `examples/companion_radio/MyMesh.h`: `isCLIRescue()` accessor, so the console stays off Serial while CLI Rescue uses it.
-- `examples/companion_radio/MyMesh.cpp`, `CMD_SET_ADVERT_LATLON`: after the phone app sets the location, calls `meshusf::onPhoneSetLocation()` so Location labels it "Phone location".
+- `examples/companion_radio/MyMesh.cpp`, `CMD_SET_ADVERT_LATLON`: hands the location to `meshusf::onPhoneSetLocation()`, which keeps its own copy with the time, and answers whether it is worth a `savePrefs()` now. The reply to the app does not change. (Stock writes every location it is given; the app now sends one at least every 10 minutes.)
+- `examples/companion_radio/MyMesh.cpp`, `CMD_SET_DEVICE_TIME`: tells `meshusf::onPhoneTime()` the phone's and the radio's time before stock code decides, so a saved clock that is far ahead is thrown away.
+- `examples/companion_radio/MyMesh.cpp`, `CMD_SYNC_NEXT_MESSAGE`: `sentCopyForOlderApp()` turns a queued copy of a radio-sent message into the older frame if the app that collects it needs that. Other frames pass through untouched.
 - `examples/companion_radio/MyMesh.cpp`: includes `meshusf/MeshUSF.h`; after a successful phone-app send, `CMD_SEND_TXT_MSG` (plain text) calls `meshusf::onPhoneSentDirect()` and `CMD_SEND_CHANNEL_TXT_MSG` calls `meshusf::onPhoneSentChannel()`, so messages typed in the app also show in the radio's Chat as yours. App resends of the same DM (same timestamp and text) are stored once.
-- `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built exactly like `onChannelMessageRecv()` builds a received one (same frame, SNR 0, path_len 0). V3 frames set byte 3 (reserved2) to `0x80` = "sent by this radio" (`MESHUSF_FLAG_SENT_BY_THIS_RADIO`), which the MeshUSF client uses to show the copy as sent from your device. Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. PLAN.md Addendum 21-22.
+- `examples/companion_radio/MyMesh.h` + `MyMesh.cpp`: `queueSentChannelCopy()`, which puts a copy of a radio-sent channel message in the phone's offline queue, built like `onChannelMessageRecv()` builds a received one (SNR 0, path_len 0), always as a V3 frame, because the app's version is not known before its first connection. Byte 3 (reserved2) is `0x80` = "sent by this radio" (`MESHUSF_FLAG_SENT_BY_THIS_RADIO`), which the MeshUSF client uses to show the copy as sent from your device. Called from `Send.cpp` when `COPY_SENT_TO_PHONE` is true. PLAN.md Addendum 21-22.
 
 What MeshUSF took over from the stock `UITask` (so nothing is lost when it is replaced):
 
@@ -194,6 +201,7 @@ What MeshUSF took over from the stock `UITask` (so nothing is lost when it is re
 - Low-battery shutdown under `AUTO_SHUTDOWN_MILLIVOLTS` (V3: 3400 mV), now without the stock blocking `delay(3000)`.
 - Holding to 2 s on the boot screen or Home in the first 8 s opens CLI Rescue.
 - Showing the BLE PIN (Home footer).
+- The battery level (Home header, next to the page number).
 - First press only wakes the screen.
 - Shutdown page: now Settings > Power off.
 
@@ -208,6 +216,9 @@ Not carried over: the stock home pages (radio info, recent adverts, discovery, G
 
 Known limits:
 
+- **Plugged in:** the T114 can tell (`isExternalPowered()` reads the nRF52840's USB power detection), so Home shows a bolt there. For the V3, stock MeshCore has no support for it, and a web search found no documented pin that senses USB power or charging (Heltec's schematic was not checked). The V3 therefore shows only the level.
+- **Battery percentage** is a straight line from 3.0 V to 4.2 V, as everywhere in MeshCore, and real batteries do not empty in a straight line. That is why "LOW" goes by the voltage (`BATTERY_LOW_MV`).
+- **Clock after power-on:** still behind by the time the radio was off, and after RST or a dead battery by up to an hour more, until a phone or GPS sets it.
 - Channel messages: the listener API passes no sender timestamp, so the store uses the arrival time for both `sender_ts` and `recv_ts`.
 - Channel sender split: a sender name that itself contains `": "` is split at the first one.
 - Messages the radio sends itself (canned codes) would not appear in the phone app's chat history, because the app only records messages it sent. Trial fix: `COPY_SENT_TO_PHONE` hands the phone a copy in the received-channel-message frame (see hooks above). How the app styles that copy is up to the app.
@@ -219,4 +230,4 @@ Known limits:
 2. **T114 pin 37.** The stock T114 env sets `SX126X_POWER_EN=37` (`variants/heltec_t114/platformio.ini:26`), and `T114Board` drives it as an output, HIGH (`T114Board.cpp:51-57`). The same env and `variant.h:132` also use 37 as `PIN_GPS_TX` (GPS to CPU). Still open after Phase 4: check this against the Heltec T114 schematic and a real GPS fix on a T114 (the GPS path is built but untested on hardware).
 3. ~~Replace or wrap the stock UI?~~ Decided in Phase 2: MeshUSF replaces `UITask` (section 14).
 4. ~~Powering off without a switch.~~ Decided in Phase 5: Settings > Power off. **Still open for the T114 case design:** volunteers need to reach the RST button to turn the radio back on.
-5. **Clock after power-off.** A radio turned on with no phone nearby may start with an old time until a phone sets it. Check in Phase 6 what times its messages carry.
+5. ~~Clock after power-off.~~ Fixed after the bug report: the radio saves its clock and carries on from there (PLAN.md Addendum 34). Only the time it was off is still missing until a phone or GPS sets it.

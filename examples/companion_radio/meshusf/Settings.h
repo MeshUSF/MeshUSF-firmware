@@ -4,8 +4,8 @@
 // screen timeout, the cancel window and Auto location.
 //
 // They are kept in MeshCore's own settings file (/prefs.json), in the "custom" key/value
-// section it has for add-ons, as one short text value: custom:{musf:"c0t30w1a0"}. Stock
-// firmware keeps the value and ignores it. A factory reset from the phone app clears it.
+// section it has for add-ons, as one short text value: custom:{musf:"c0t30w1a0k1234567"}.
+// Stock firmware keeps the value and ignores it. A factory reset from the phone app clears it.
 
 #include <stdint.h>
 #include "Config.h"
@@ -15,13 +15,14 @@ class MyMesh;
 namespace meshusf {
 
 struct UiSettings {
-  uint8_t default_channel = 0;                        // channel index codes go to
+  uint8_t default_channel = 0;                        // slot of the channel codes go to
+  uint32_t channel_tag = 0;                           // which channel that is (Channels.h); 0 = none picked
   uint8_t timeout_idx = SCREEN_TIMEOUT_DEFAULT_IDX;   // index into SCREEN_TIMEOUT_SECS
   bool cancel_window = true;
   bool auto_location = false;
 };
 
-constexpr int SETTINGS_TEXT_LEN = 24;   // longest is "c255t65535w1a1" plus NUL
+constexpr int SETTINGS_TEXT_LEN = 32;   // longest is "c255t65535w1a1k16777215" plus NUL
 
 // The timeout is stored in seconds, not as an index, so changing the list of choices in
 // Config.h never turns a saved value into a different one.
