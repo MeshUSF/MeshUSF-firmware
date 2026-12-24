@@ -14,7 +14,7 @@
 //      in front when it sends, and a mesh message holds 160 characters in total.
 //    - Keep them short: the Send screen shows about 18 characters per row.
 //
-//  Codes go to the default channel (Settings > Channel). Placeholders until CERT
+//  Codes go to the default channel (Home > Channels). Placeholders until CERT
 //  finalises the list.
 // =====================================================================================
 

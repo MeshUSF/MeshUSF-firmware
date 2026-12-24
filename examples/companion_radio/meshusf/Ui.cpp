@@ -294,6 +294,11 @@ void Ui::onShort(uint32_t now) {
       break;
     case Screen::SEND:     _send_sel = (_send_sel + 1) % SEND_ITEMS; break;
     case Screen::LOCATION: _loc_sel = (_loc_sel + 1) % LOCATION_ITEMS; break;
+    case Screen::CHANNELS: {
+      int row = highlightedChannel();
+      if (row >= 0) _chan_slot = channelSlot(*_mesh, (row + 1) % channelCount(*_mesh));
+      break;
+    }
     case Screen::SETTINGS: _set_sel = (_set_sel + 1) % SETTINGS_ITEMS; break;
     default: break;
   }
@@ -344,22 +349,23 @@ void Ui::onSelect(uint32_t now) {
       break;
     }
 
+    case Screen::CHANNELS: {
+      int row = highlightedChannel();
+      if (row < 0) break;
+      int slot = channelSlot(*_mesh, row);
+      if (slot == targetChannel()) {
+        _return_screen = Screen::CHANNELS;
+        showResult("No change", "Already in use", "", now);
+      } else {
+        startAction(Action::SET_CHANNEL, slot, false, now);
+      }
+      break;
+    }
+
     case Screen::SETTINGS:
       if (_set_sel == 0) {
-        int current = targetChannel();
-        int next = nextChannel(current >= 0 ? current : _settings.default_channel);
-        if (next < 0) {
-          _return_screen = Screen::SETTINGS;
-          showResult("No channel", "Add one in the", "phone app", now, PROBLEM_SHOW_MS);
-        } else if (next == current) {
-          _return_screen = Screen::SETTINGS;
-          showResult("No change", "Only one channel", "", now);
-        } else {
-          startAction(Action::SET_CHANNEL, next, false, now);
-        }
-      } else if (_set_sel == 1) {
         startAction(Action::SET_TIMEOUT, (_settings.timeout_idx + 1) % SCREEN_TIMEOUT_COUNT, false, now);
-      } else if (_set_sel == 2) {
+      } else if (_set_sel == 1) {
         startAction(Action::SET_CANCEL, _settings.cancel_window ? 0 : 1, false, now);
       } else {
         startAction(Action::POWER_OFF, 0, false, now);
@@ -383,7 +389,7 @@ void Ui::onBack(uint32_t now) {
     case Screen::RECOVERY:   // the way out: see runRestart()
       _restart = true;
       break;
-    case Screen::CHAT_LIST: case Screen::CHAT_TEXT: case Screen::SETTINGS:
+    case Screen::CHAT_LIST: case Screen::CHAT_TEXT: case Screen::CHANNELS: case Screen::SETTINGS:
       goHome();
       break;
     case Screen::SEND: case Screen::LOCATION: {
@@ -413,6 +419,7 @@ const char* Ui::selectLabel() const {
     case Screen::CHAT_TEXT: return "Chat";
     case Screen::SEND:      return "Send";
     case Screen::LOCATION:  return _loc_sel == 0 ? "Send" : "Change";
+    case Screen::CHANNELS:  return channelCount(*_mesh) > 0 ? "Switch" : NULL;
     case Screen::SETTINGS:  return _set_sel == SETTINGS_ITEMS - 1 ? "Turn off" : "Change";
     default:                return NULL;
   }
@@ -423,7 +430,7 @@ const char* Ui::backLabel() const {
     case Screen::SPLASH:   return "Recovery";
     case Screen::RECOVERY: return "Restart";
     case Screen::CHAT_LIST: case Screen::CHAT_TEXT:
-    case Screen::SEND: case Screen::LOCATION: case Screen::SETTINGS:
+    case Screen::SEND: case Screen::LOCATION: case Screen::CHANNELS: case Screen::SETTINGS:
       return "Home";
     default:
       return NULL;
@@ -457,6 +464,12 @@ void Ui::enterMenu(int home_item) {
       break;
     case 1: _send_sel = 0; _screen = Screen::SEND; break;
     case 2: _loc_sel = 0; _screen = Screen::LOCATION; break;
+    case 3: {   // opens on the one in use
+      int slot = targetChannel();
+      _chan_slot = slot >= 0 ? slot : 0;
+      _screen = Screen::CHANNELS;
+      break;
+    }
     default: _set_sel = 0; _screen = Screen::SETTINGS; break;
   }
 }
@@ -590,7 +603,7 @@ void Ui::showToast(const char* text, uint32_t now) {
 
 void Ui::showNotSent(SendResult r, uint32_t now) {
   if (r == SendResult::NO_CHANNEL) {
-    showResult("Not sent", "No channel set. See", "Settings > Channel", now, PROBLEM_SHOW_MS);
+    showResult("Not sent", "No channel set. See", "Home > Channels", now, PROBLEM_SHOW_MS);
   } else if (r == SendResult::NO_LOCATION) {
     showResult("Not sent", "No location set", "", now, PROBLEM_SHOW_MS);
   } else {
@@ -813,6 +826,9 @@ void Ui::render(uint32_t now) {
     case Screen::LOCATION:
       drawLocation(d);
       break;
+    case Screen::CHANNELS:
+      drawChannels(d);
+      break;
     case Screen::SETTINGS: {
       snprintf(right, sizeof(right), "%d/%d", _set_sel + 1, SETTINGS_ITEMS);
       drawHeader(d, "Settings", right);
@@ -844,7 +860,8 @@ void Ui::render(uint32_t now) {
   // Overlays: "New: <sender>" on the top line, and the hold bar on the bottom line. The hold uses
   // the top line as well, and then it wins.
   bool menu = _screen == Screen::HOME || _screen == Screen::CHAT_LIST || _screen == Screen::CHAT_TEXT
-           || _screen == Screen::SEND || _screen == Screen::LOCATION || _screen == Screen::SETTINGS;
+           || _screen == Screen::SEND || _screen == Screen::LOCATION || _screen == Screen::CHANNELS
+           || _screen == Screen::SETTINGS;
   if (_toast[0] && menu) drawTopLine(d, _toast);
   HoldState h = _gestures.hold(now);
   if (h.stage != 0 && (menu || _screen == Screen::SPLASH || _screen == Screen::RECOVERY)) {
@@ -874,19 +891,21 @@ void Ui::drawTopLine(DisplayDriver& d, const char* text) {
   d.setColor(UIColor::primary_txt);
 }
 
-void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h) {
+void Ui::drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h, int indent) {
   int y = BODY_Y + row * row_h;
   d.setColor(UIColor::primary_txt);
   if (selected) {   // inverted bar
     d.fillRect(0, y, d.width(), row_h - ROW_GAP);
     d.setColor(UIColor::window_bkg);
   }
-  drawFit(d, 2, y + 1, d.width() - 4, text);
+  drawFit(d, 2 + indent, y + 1, d.width() - 4 - indent, text);
   d.setColor(UIColor::primary_txt);
 }
 
+static int firstRow(int sel, int rows) { return sel < rows ? 0 : sel - rows + 1; }   // keeps the selection visible
+
 void Ui::drawList(DisplayDriver& d, int count, int sel, int rows, int row_h) {
-  int top = (sel < rows) ? 0 : sel - rows + 1;   // keep the selection visible
+  int top = firstRow(sel, rows);
   for (int row = 0; row < rows && top + row < count; row++) {
     itemLabel(_screen, top + row, s_label, sizeof(s_label));
     drawRow(d, row, s_label, top + row == sel, row_h);
@@ -1038,6 +1057,35 @@ void Ui::drawLocation(DisplayDriver& d) {
   }
   if (problem == NULL) describePosition(currentPosition(), line, sizeof(line));   // what "Send now" would send
   drawFooter(d, problem != NULL ? problem : line);
+}
+
+static const uint8_t CHECK_ICON[] = { 0x02, 0x06, 0x8C, 0xD8, 0x70, 0x20 };   // 7x6: the channel in use
+
+void Ui::drawChannels(DisplayDriver& d) {
+  int count = channelCount(*_mesh), sel = highlightedChannel(), in_use = targetChannel();
+  char line[48];
+  snprintf(line, sizeof(line), "%d/%d", sel + 1, count);
+  drawHeader(d, "Channels", line);
+  if (count == 0) {
+    drawCenteredFit(d, 24, "No channels yet");
+    drawCenteredFit(d, 36, "Add one in the app");
+    return;
+  }
+  int top = firstRow(sel, BODY_ROWS);
+  for (int row = 0; row < BODY_ROWS && top + row < count; row++) {
+    bool selected = top + row == sel;
+    itemLabel(Screen::CHANNELS, top + row, s_label, sizeof(s_label));
+    drawRow(d, row, s_label, selected, ROW_H, 9);
+    if (channelSlot(*_mesh, top + row) == in_use) {
+      if (selected) d.setColor(UIColor::window_bkg);
+      d.drawXbm(2, BODY_Y + row * ROW_H + 2, CHECK_ICON, 8, sizeof(CHECK_ICON));
+      d.setColor(UIColor::primary_txt);
+    }
+  }
+  char name[36] = "none";
+  if (in_use >= 0) channelName(in_use, name, sizeof(name));
+  snprintf(line, sizeof(line), "In use: %s", name);
+  drawFooter(d, line);
 }
 
 void Ui::drawChatList(DisplayDriver& d) {
@@ -1239,7 +1287,7 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
   char tmp[24];
   switch (s) {
     case Screen::HOME: {
-      static const char* const names[HOME_ITEMS] = { "Chat", "Send", "Location", "Settings" };
+      static const char* const names[HOME_ITEMS] = { "Chat", "Send", "Location", "Channels", "Settings" };
       // "New" means arrived since Chat was last opened. (Each message's own * marker
       // stays until that message is opened.)
       int fresh = _store->freshCount();
@@ -1267,15 +1315,14 @@ void Ui::itemLabel(Screen s, int i, char* buf, int len) {
       if (i == 0) snprintf(buf, len, "Send now");
       else snprintf(buf, len, "Auto: %s", _settings.auto_location ? "On" : "Off");
       break;
+    case Screen::CHANNELS:
+      channelName(channelSlot(*_mesh, i), buf, len);
+      break;
     case Screen::SETTINGS:
       if (i == 0) {
-        char ch[36];
-        targetName(ch, sizeof(ch));
-        snprintf(buf, len, "Channel: %s", ch);
-      } else if (i == 1) {
         formatTimeout(SCREEN_TIMEOUT_SECS[_settings.timeout_idx], tmp, sizeof(tmp));
         snprintf(buf, len, "Timeout: %s", tmp);
-      } else if (i == 2) {
+      } else if (i == 1) {
         snprintf(buf, len, "Cancel window: %s", _settings.cancel_window ? "On" : "Off");
       } else {
         snprintf(buf, len, "Power off");
@@ -1305,15 +1352,10 @@ void Ui::channelName(int idx, char* buf, int len) {
   }
 }
 
-int Ui::nextChannel(int from) {
-#ifdef MAX_GROUP_CHANNELS
-  ChannelDetails ch;
-  for (int k = 1; k <= MAX_GROUP_CHANNELS; k++) {
-    int i = (from + k) % MAX_GROUP_CHANNELS;
-    if (_mesh->getChannel(i, ch) && ch.name[0]) return i;   // empty slots have no name
-  }
-#endif
-  return -1;
+// If the phone deleted the highlighted channel, the highlight is on the one that follows it.
+int Ui::highlightedChannel() {
+  int row = channelRow(*_mesh, _chan_slot), count = channelCount(*_mesh);
+  return row < count ? row : count - 1;
 }
 
 void Ui::describeAction(Action a, int arg, char* buf, int len) {
@@ -1349,12 +1391,12 @@ void Ui::describeAction(Action a, int arg, char* buf, int len) {
 }
 
 void Ui::describeState(char* buf, int len) {
-  static const char* const names[] = { "splash", "home", "chat", "message", "send", "location", "settings",
+  static const char* const names[] = { "splash", "home", "chat", "message", "send", "location", "channels", "settings",
                                        "countdown", "result", "recovery", "low-battery", "power-off" };
   char item[40] = "";
   int sel = _screen == Screen::HOME ? _home_sel : _screen == Screen::CHAT_LIST ? _chat_sel
           : _screen == Screen::SEND ? _send_sel : _screen == Screen::LOCATION ? _loc_sel
-          : _screen == Screen::SETTINGS ? _set_sel : -1;
+          : _screen == Screen::CHANNELS ? highlightedChannel() : _screen == Screen::SETTINGS ? _set_sel : -1;
   if (sel >= 0) {
     itemLabel(_screen, sel, s_label, sizeof(s_label));
     toLatin1Utf8(s_label, item, sizeof(item));   // the console is UTF-8

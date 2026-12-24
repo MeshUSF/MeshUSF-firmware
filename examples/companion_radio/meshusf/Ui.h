@@ -12,6 +12,7 @@
 // Home shows the battery level, and a bolt while plugged in (Battery.h).
 // Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).
 // Location posts "POS lat,lon (source)" from GPS, the phone's location, or the saved one (Phase 4).
+// Channels lists the radio's channels and picks the one that Send and Location use (Addendum 52).
 // Settings are saved to flash (Settings.h), and Settings > Power off turns the radio off (Phase 5).
 //
 // All text on its way to the display is "screen text", one byte per character (ScreenText.h).
@@ -56,17 +57,17 @@ public:
 
 private:
   enum class Screen : uint8_t {
-    SPLASH, HOME, CHAT_LIST, CHAT_TEXT, SEND, LOCATION, SETTINGS,
+    SPLASH, HOME, CHAT_LIST, CHAT_TEXT, SEND, LOCATION, CHANNELS, SETTINGS,
     COUNTDOWN, RESULT, RECOVERY, LOW_BATTERY, POWER_OFF
   };
   enum class Action : uint8_t {
     NONE, SEND_CODE, LOCATION_SEND, TOGGLE_AUTO, SET_CHANNEL, SET_TIMEOUT, SET_CANCEL, POWER_OFF
   };
 
-  static constexpr int HOME_ITEMS = 4;
+  static constexpr int HOME_ITEMS = 5;
   static constexpr int SEND_ITEMS = CANNED_CODE_COUNT;
   static constexpr int LOCATION_ITEMS = 2;
-  static constexpr int SETTINGS_ITEMS = 4;
+  static constexpr int SETTINGS_ITEMS = 3;
   static constexpr int MAX_LINES = 40;   // wrapped lines kept for the full-text view
 
   MessageStore* _store = NULL;
@@ -87,6 +88,8 @@ private:
   uint32_t _top_new_at = 0;  // ...and when
   int _send_sel = 0;
   int _loc_sel = 0;
+  int _chan_slot = 0;        // the highlighted channel's slot (Channels.h), not its row: the phone can
+                             // add and delete channels while the list is open
   int _set_sel = 0;
 
   // Full-text view
@@ -183,7 +186,7 @@ private:
   void render(uint32_t now);
   void drawHeader(DisplayDriver& d, const char* left, const char* right);
   void drawTopLine(DisplayDriver& d, const char* text);
-  void drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h = ROW_H);
+  void drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h = ROW_H, int indent = 0);
   void drawList(DisplayDriver& d, int count, int sel, int rows = BODY_ROWS, int row_h = ROW_H);
   void drawFooter(DisplayDriver& d, const char* text);
   void drawBar(DisplayDriver& d, float fraction);
@@ -191,6 +194,7 @@ private:
   void drawHome(DisplayDriver& d);
   void drawBattery(DisplayDriver& d, int right);
   void drawLocation(DisplayDriver& d);
+  void drawChannels(DisplayDriver& d);
   void drawChatList(DisplayDriver& d);
   void drawChatText(DisplayDriver& d);
   void drawCountdown(DisplayDriver& d, uint32_t now);
@@ -209,7 +213,7 @@ private:
   int targetChannel();                          // slot that codes go to now, -1 if it is gone
   void targetName(char* buf, int len);          // its name, or "not set"
   void channelName(int idx, char* buf, int len);
-  int nextChannel(int from);
+  int highlightedChannel();                     // its row in Channels, -1 if there are no channels
   void describeAction(Action a, int arg, char* buf, int len);
 };
 

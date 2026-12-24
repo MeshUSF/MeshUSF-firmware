@@ -25,4 +25,10 @@ uint32_t channelTag(BaseChatMesh& mesh, int idx);
 // that channel is gone.
 int findChannel(BaseChatMesh& mesh, uint32_t tag, int likely);
 
+// The channels as a list, in the order of their slots, without the empty ones.
+int channelCount(BaseChatMesh& mesh);
+int channelSlot(BaseChatMesh& mesh, int row);   // the slot of the channel in that row, or -1
+int channelRow(BaseChatMesh& mesh, int slot);   // the other way around. For an empty slot: the row of
+                                                // the next channel, or channelCount() if there is none
+
 }  // namespace meshusf

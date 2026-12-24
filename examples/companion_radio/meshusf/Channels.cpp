@@ -20,4 +20,31 @@ int findChannel(BaseChatMesh& mesh, uint32_t tag, int likely) {
   return -1;
 }
 
+static bool exists(BaseChatMesh& mesh, int slot) {
+  ChannelDetails ch;
+  return mesh.getChannel(slot, ch) && ch.name[0] != 0;   // empty slots have no name
+}
+
+int channelRow(BaseChatMesh& mesh, int slot) {
+  int row = 0;
+  for (int i = 0; i < slot; i++) {
+    if (exists(mesh, i)) row++;
+  }
+  return row;
+}
+
+#ifdef MAX_GROUP_CHANNELS
+int channelCount(BaseChatMesh& mesh) { return channelRow(mesh, MAX_GROUP_CHANNELS); }
+
+int channelSlot(BaseChatMesh& mesh, int row) {
+  for (int i = 0; i < MAX_GROUP_CHANNELS; i++) {
+    if (exists(mesh, i) && row-- == 0) return i;
+  }
+  return -1;
+}
+#else
+int channelCount(BaseChatMesh&) { return 0; }
+int channelSlot(BaseChatMesh&, int) { return -1; }
+#endif
+
 }  // namespace meshusf
