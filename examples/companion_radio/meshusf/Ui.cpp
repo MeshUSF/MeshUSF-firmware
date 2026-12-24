@@ -247,10 +247,7 @@ void Ui::handleGesture(Gesture g, uint32_t now) {
       return;
     }
     _off_at = now + screenTimeoutMs();
-    if (_screen == Screen::COUNTDOWN) {
-      // Any press cancels. Right at the start it may be an extra tap, though: then only if they
-      // hold it (backAfter() and onBack()).
-      if ((uint32_t)(now - _countdown_start) < CANCEL_GRACE_MS) return;
+    if (_screen == Screen::COUNTDOWN) {   // any press cancels
       _gestures.swallow();
       cancelAction(now);
       return;
@@ -386,9 +383,6 @@ void Ui::onBack(uint32_t now) {
     case Screen::RECOVERY:   // the way out: see runRestart()
       _restart = true;
       break;
-    case Screen::COUNTDOWN:  // pressed as it started, and still holding: no extra tap
-      cancelAction(now);
-      break;
     case Screen::CHAT_LIST: case Screen::CHAT_TEXT: case Screen::SETTINGS:
       goHome();
       break;
@@ -437,10 +431,8 @@ const char* Ui::backLabel() const {
 }
 
 uint32_t Ui::backAfter() const {
-  if (_screen == Screen::COUNTDOWN) return CANCEL_GRACE_MS;
   if (backLabel() == NULL) return 0;
-  if (_screen == Screen::SPLASH) return RECOVERY_HOLD_MS;
-  return onSendingRow() ? SEND_BACK_HOLD_MS : BACK_HOLD_MS;
+  return _screen == Screen::SPLASH ? RECOVERY_HOLD_MS : BACK_HOLD_MS;
 }
 
 void Ui::leaveSplash(uint32_t now) {
@@ -570,7 +562,7 @@ void Ui::cancelAction(uint32_t now) {
   const char* line = _action == Action::POWER_OFF ? "Still on"
                    : _action_is_send ? "Nothing was sent" : "Nothing changed";
   _action = Action::NONE;
-  showResult("Cancelled", line, "", now, PROBLEM_SHOW_MS);
+  showResult("Cancelled", line, "", now);
 }
 
 // The setting is already in use; keep it for the next power-on too.

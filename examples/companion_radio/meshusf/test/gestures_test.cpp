@@ -72,10 +72,10 @@ int main() {
         "DOWN@" + at(P) + " BACK@" + at(P + B) + " ");
   check("no back here: long hold = select", run({{0, 10}, {1, (int)B + 500}, {0, 600}}, 0),
         "DOWN@" + at(P) + " SELECT@" + at(10 + B + 500 + DB) + " ");
-  const uint32_t L = SEND_BACK_HOLD_MS;
-  check("a row that sends: 3 s = select", run({{0, 10}, {1, 3000}, {0, 600}}, L),
+  const uint32_t L = RECOVERY_HOLD_MS;
+  check("boot screen: 3 s = select", run({{0, 10}, {1, 3000}, {0, 600}}, L),
         "DOWN@" + at(P) + " SELECT@" + at(10 + 3000 + DB) + " ");
-  check("a row that sends: 4.5 s = back", run({{0, 10}, {1, (int)L + 500}, {0, 600}}, L),
+  check("boot screen: 5.5 s = back", run({{0, 10}, {1, (int)L + 500}, {0, 600}}, L),
         "DOWN@" + at(P) + " BACK@" + at(P + L) + " ");
   {
     std::vector<std::pair<int, int>> b = {{0, 10}};

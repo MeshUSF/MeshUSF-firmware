@@ -6,8 +6,8 @@
 // One controller, one state per screen, fixed memory only.
 //
 // Gestures: tap = next; hold 1 s and let go = select; keep holding to 2 s = back
-// (PLAN.md Addendum 18, replacing double click after the V3 test). On a row that sends
-// something, back takes 4 s, so that holding on too long still sends it.
+// (PLAN.md Addendum 18, replacing double click after the V3 test). The PD likes these
+// timings as they are: ask before changing one (Addendum 38).
 //
 // Home shows the battery level, and a bolt while plugged in (Battery.h).
 // Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).

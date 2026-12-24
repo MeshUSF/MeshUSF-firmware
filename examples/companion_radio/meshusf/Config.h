@@ -8,9 +8,7 @@ namespace meshusf {
 
 // --- Button gestures (two-stage hold, PLAN.md Addendum 18) ---
 constexpr uint32_t SELECT_HOLD_MS    = 1000;  // hold this long, then let go: select. Shorter = tap (next)
-constexpr uint32_t BACK_HOLD_MS      = 2000;  // still holding at this point: back (Home)
-constexpr uint32_t SEND_BACK_HOLD_MS = 4000;  // the same on a row that sends something: longer, so that
-                                              // somebody who holds on under stress still sends it
+constexpr uint32_t BACK_HOLD_MS      = 2000;  // still holding at this point: back (Home), on every screen
 constexpr uint32_t RECOVERY_HOLD_MS  = 5000;  // hold this long on the boot screen: recovery mode
 constexpr uint32_t FILL_BAR_DELAY_MS = 150;   // hold bar appears after this, so quick taps don't flash it
 constexpr uint32_t DEBOUNCE_MS       = 25;    // raw pin must be stable this long to count
@@ -18,11 +16,8 @@ constexpr uint32_t LOOP_FROZEN_MS    = 250;   // no look at the button for this 
 
 // --- Screens ---
 constexpr uint32_t CANCEL_WINDOW_MS  = 3000;  // "Sending in 3s / Press any to cancel"
-constexpr uint32_t CANCEL_GRACE_MS   = 500;   // a press this soon after the countdown starts is an extra tap
-                                              // of the same finger, and does not cancel, unless it lasts
-                                              // this long too
-constexpr uint32_t RESULT_SHOW_MS    = 1500;  // "Sent", "Saved" message
-constexpr uint32_t PROBLEM_SHOW_MS   = 4000;  // "Not sent", "Cancelled": longer, because it did not happen
+constexpr uint32_t RESULT_SHOW_MS    = 1500;  // "Sent", "Saved", "Cancelled" message
+constexpr uint32_t PROBLEM_SHOW_MS   = 4000;  // "Not sent", "Not saved": longer, because it says what to do
 constexpr uint32_t MESSAGE_WAKE_MS   = 5000;  // a new message turns the screen on this long
 constexpr uint32_t TOAST_MS          = 2500;  // "New: <sender>" on the top line
 constexpr uint32_t SPLASH_MS         = 2500;  // boot screen
