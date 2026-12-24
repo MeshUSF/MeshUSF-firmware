@@ -4,7 +4,7 @@ This repo is MeshUSF: a phone-free standalone UI layer on top of stock MeshCore 
 
 ## Read these first, every session
 
-1. [docs/meshusf/PLAN.md](docs/meshusf/PLAN.md): the project prompt, hard rules, UI spec and phases. Its Addendum overrides the original text where they differ.
+1. [docs/meshusf/PLAN.md](docs/meshusf/PLAN.md): where things stand and what is left, the project prompt, hard rules, UI spec and phases. Its Addendum overrides the original text where they differ.
 2. [docs/meshusf/ARCHITECTURE.md](docs/meshusf/ARCHITECTURE.md): where things live in MeshCore (button, display, receive callbacks, send functions, acks, GPS, prefs), with file and line references.
 
 Do not start work until you have read both.

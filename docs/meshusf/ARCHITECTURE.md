@@ -239,7 +239,7 @@ Known limits:
 - **T114, long contact list:** `/musf_queue` and MeshCore's file of 100 adverts (`/adv_blobs`, used by "Copy contact" and "Share contact by advert" in the app) share ExtraFS. To change one advert LittleFS needs room for a second copy of what follows it. With more than about 250 contacts and a long `/musf_queue` there may not be enough, and MeshCore then keeps the old advert. Contacts and channels always fit.
 - **Broken screen:** the radio still works with the phone app, keeps messages at an empty battery, and the V3 turns itself off. Its menus and Auto location do not run.
 - **T114, empty battery:** no automatic turn-off, as in stock (`AUTO_SHUTDOWN_MILLIVOLTS` is not set for it; several other nRF52 companions use 3300). See PLAN.md Addendum 51.
-- Messages the radio sends itself (canned codes) would not appear in the phone app's chat history, because the app only records messages it sent. Trial fix: `COPY_SENT_TO_PHONE` hands the phone a copy in the received-channel-message frame (see hooks above). How the app styles that copy is up to the app.
+- Messages the radio sends itself (canned codes) would not appear in the phone app's chat history, because the app only records messages it sent. So `COPY_SENT_TO_PHONE` hands the phone a copy in the received-channel-message frame (see hooks above). How the app styles that copy is up to the app.
 - Opening the V3's USB serial port from macOS restarts the ESP32-S3 (seen as `rst:0x1 (POWERON)`), which empties the RAM store, even with DTR and RTS held off. For bench tests, connect first and keep the port open, then send messages and run `musf dump`.
 
 ## 15. Open questions (do not guess, ask)

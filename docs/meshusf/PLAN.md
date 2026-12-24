@@ -1,6 +1,41 @@
 # MeshUSF Plan
 
-The original project prompt is reproduced verbatim below. Decisions made after it are recorded in the Addendum at the end; where they differ, the Addendum wins.
+The original project prompt is reproduced verbatim below, after a summary of where things stand. Decisions made after it are recorded in the Addendum at the end; where they differ, the Addendum wins.
+
+---
+
+## Where things stand (24 December 2026)
+
+The PD wants the firmware finished by Friday, 25 December.
+
+| Part | State |
+|---|---|
+| Setup and Phases 1 to 4 | Done, and tried by hand on a V3 |
+| Phase 5, saved settings and Power off | Done. Tested on a V3 over USB, not yet by hand on battery alone |
+| Fixes from testing ([BUG_REPORT.md](BUG_REPORT.md)) | 34 of 35 done, and number 9 in part. 1 to 8 were checked by hand, the rest by automatic tests |
+| Channels screen (52) | Done, on the V3 since 24 December |
+| **Phase 6, testing** | **Next. Not started** |
+| **Phase 7, release** | Not started |
+
+Everything for the radio is on `meshusf/v2`, in [pull request 1](https://github.com/MeshUSF/MeshUSF-firmware/pull/1) into `main`. The app's part is in five MeshUSF-client pull requests into `dev`: [8](https://github.com/MeshUSF/MeshUSF-client/pull/8), [9](https://github.com/MeshUSF/MeshUSF-client/pull/9), [10](https://github.com/MeshUSF/MeshUSF-client/pull/10), [11](https://github.com/MeshUSF/MeshUSF-client/pull/11) and [12](https://github.com/MeshUSF/MeshUSF-client/pull/12). They merge together without conflicts. Two of their checks (android and analyze) are red, for reasons in the app's own `dev`. Nobody has reviewed or merged any of the six yet.
+
+**Left to build**
+
+1. Phase 6: serial commands that hold the radio in one power state (idle, screen on, GPS on, sending) so that its current can be measured, and `TEST_PLAN.md`. To settle first: the sending state really transmits, so for how long, and on which channel?
+2. Phase 7: the script that builds the files to flash for the V3 and the T114, `FLASHING.md`, `USER_CARD.md` (tap, hold and let go, keep holding; the five rows of Home), and a version name.
+
+**Left to do by people**
+
+1. **Get a T114 with GPS and test on it.** It is the board for the final product, and nothing here has ever run on one. To check: flashing it, screen, button, GPS (and pin 37, [ARCHITECTURE.md](ARCHITECTURE.md) section 15), phone, Power off and RST, battery (51), storage.
+2. CERT's final words for the five codes. `CannedCodes.h` still has the placeholders.
+3. A code from one radio to another and back, over the air, with the current version. The last such test was before the fixes.
+4. The current measurements (needs a meter), and the field test with an untrained volunteer.
+5. Review and merge the pull requests.
+
+**To decide**
+
+- Is the menu redesign part of this release, or does it come after? The user card describes the menus, so this has to be settled before Phase 7.
+- The T114's case has to leave RST reachable: only RST turns the radio back on.
 
 ---
 
@@ -92,7 +127,7 @@ Recorded 2026-12-17.
 
 19. **Codes go to the default channel only.** The UI has no way to pick a direct-message recipient, so "Delivered" for DMs is not built yet; channel sends show "Sent" (channel messages have no acknowledgement). A DM option (per-code destination in `CannedCodes.h`, or replying to an open message) can be added later.
 20. **Send rows show the code text** ("1 Help needed") rather than "Code 1". The order is fixed by `CannedCodes.h` and never re-sorted.
-21. **Trial: radio-sent codes also show in the sending radio's phone app.** The companion protocol has no "sent by the radio" frame, so after sending, the radio queues a copy for its phone in the existing received-channel-message frame, with the same "<node name>: <text>" that went on air. How the app styles it (as "mine" or as incoming with this node's name) is up to the app. Switch: `COPY_SENT_TO_PHONE` in `Config.h`. To be kept or removed after the phone test.
+21. **Radio-sent codes also show in the sending radio's phone app** (a trial at first, kept after the phone test on 2026-12-20)**.** The companion protocol has no "sent by the radio" frame, so after sending, the radio queues a copy for its phone in the existing received-channel-message frame, with the same "<node name>: <text>" that went on air. How the app styles it (as "mine" or as incoming with this node's name) is up to the app. Switch: `COPY_SENT_TO_PHONE` in `Config.h`.
 22. **Sent-code copies carry a MeshUSF tag** (option 2, 2026-12-20): in the V3 received-channel-message frame, byte 3 (reserved2) bit 7 (`0x80`) means "sent by this radio". Stock firmware always sends 0 there, and apps that do not know the tag ignore the byte. The MeshUSF client (repo MeshUSF-client) shows tagged messages as sent from your device, with no notification. This gives one reserved byte a meaning (a small extension of the phone protocol, approved by the PD); older v2 frames cannot carry it.
 23. **Your own messages show in the radio's Chat** (2026-12-20), so the conversation reads in order. Messages typed in the phone app (channel and DM) and codes sent from the radio are stored with an "outgoing" flag. Chat rows start with `>` and read `>Me: text` (channel) or `>Me>Alice: text` (DM); the full-text header says "Me" or "Me > Alice". They are stored as read, never wake the screen, and never count in the Home "N new" count. The screen is black and white, so the label replaces a colour.
 
@@ -145,7 +180,7 @@ The PD asked for the rest of [BUG_REPORT.md](BUG_REPORT.md) to be fixed. Numbers
 44. **Auto says when it cannot send** (18 and 28; changes 26 and 30). Home shows "Location: Auto on" or "Location: can't send". The Location screen shows "Next one in 7m", or "Can't send now:" and the reason. A post that could not go out is tried again every 15 s (`AUTO_RETRY_SECS`). The 10 minutes count from the last location that went out, by Auto or by hand, so turning Auto off and on does not post again. Auto does not post during a countdown or while turning off.
 45. **Accents and emoji on both screens** (19 and 35). Text is turned into one byte per character before it is measured or drawn. The V3's font has most accented small letters, but most capitals lose their accent there. The T114's font has all of Latin-1. About 350 emoji become words, like "(siren)", and any other "(emoji)". Names leave emoji out. Other alphabets show as "???". The T114 also has its own line spacing now, so tails of letters are not cut off.
 46. **A radio that was never set up says so** (21): "New radio / Set it up in the phone app first" for 8 s after the boot screen, or until a press. "Never set up" means that it still has the name it made from its own key. MeshUSF builds start such a radio on the client's USA/Canada setting (910.525 MHz, SF 7) instead of MeshCore's European one. A radio that was set up keeps its own. Settings shows the radio's name on its bottom line.
-47. **Names with `[`, `]` and `:`** (22). In a channel, MeshCore sends "name: text". Both the radio and the client now find where the name ends even if it has such characters in it, with the help of the names they know. The client refuses them in a new name, because other apps still get it wrong.
+47. **Names with `[`, `]` and `:`** (22). In a channel, MeshCore sends "name: text". Both the radio and the client now find where the name ends even if it has such characters in it, with the help of the names they know. The client (MeshUSF-client#11) refuses them in a new name, because other apps still get it wrong.
 48. **What the screens say** (23, 25, 27 and 33). A message's age counts from when it came in, not by the clock. An open message shows the sender, the place and the age on the top line if they all fit; if not, the place is the first line of the text. "New: Ana" is on the top line, and does not show when that message is in view already. A room message shows the person who wrote it (or the start of their key), with the room as its place.
 49. **Moments when the radio is frozen do not count** (30), while it writes to flash for instance: not for a hold, and not for the countdown.
 50. **Power off waits for the radio** (32; changes 28): until nothing was left to send for half a second, at most 15 s in all (6 s on an empty battery). The screen says "Saving..." until then and while everything is written. Only after that does it say "press RST", because a T114 that is reset in the middle of a write can lose its contacts, its channels or its own key. From then on the mesh and the phone stand still (`allSaved()`): nothing more comes in, so nothing is lost and nothing is written, not even by MeshCore itself. What the phone was given just before still goes out to it.
@@ -154,4 +189,4 @@ The PD asked for the rest of [BUG_REPORT.md](BUG_REPORT.md) to be fixed. Numbers
 ### Channels (2026-12-24)
 
 52. **Radio: a "Channels" screen of its own** (changes 12). Home is now Chat, Send, Location, Channels, Settings, so the first three keep their places. The fifth item scrolls into view, and the PIN line stays. Channels lists every channel on the radio by name, opens on the one in use, and marks it with a check mark. "In use: Public" on the bottom line says it as well, for when that row is out of view. The button works as everywhere else (18): tap = next; hold 1 s and let go = switch, with the usual "Saving in 3s" countdown; 2 s = Home. This replaces Settings > Channel, which stepped through the channels one at a time without showing what came next. The highlight stays on the same channel when the phone adds or deletes others.
-53. **App: the channel with the newest message on top,** like in a group chat. The channel list now starts on "Latest messages" instead of "Manual". Someone who has picked a sort keeps it, and so does someone who has dragged channels into an order. Dragging still needs "Manual". When a message moves a channel to the top, the rows change places without fading in again. It is on the MeshUSF-client branch `meshusf/newest-channel-first`, for a pull request of its own into `dev`.
+53. **App: the channel with the newest message on top,** like in a group chat. The channel list now starts on "Latest messages" instead of "Manual". Someone who has picked a sort keeps it, and so does someone who has dragged channels into an order. Dragging still needs "Manual". When a message moves a channel to the top, the rows change places without fading in again. It is in MeshUSF-client#12.

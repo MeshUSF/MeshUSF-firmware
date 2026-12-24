@@ -2,16 +2,16 @@
 
 22 December 2026, updated 24 December. Covers firmware Phases 1 to 5 and the Mac test app (app pull requests [MeshUSF-client #8](https://github.com/MeshUSF/MeshUSF-client/pull/8), [MeshUSF-client #9](https://github.com/MeshUSF/MeshUSF-client/pull/9) and [MeshUSF-client #10](https://github.com/MeshUSF/MeshUSF-client/pull/10) together).
 
-**In short:** testing found 35 problems, and 34 are fixed. Number 9 is fixed in part, because you want the button to stay as it was. The first 15 are in the pull requests, and you checked the 8 serious ones by hand. The other 20 are on your V3 and in the new test app, tested in the simulator and over the cable.
+**In short:** testing found 35 problems, and 34 are fixed. Number 9 is fixed in part, because you want the button to stay as it was. Since 24 December everything is in the pull requests, on your V3 and in the test app. You checked the 8 serious ones by hand. The other 20 were tested in the simulator and over the cable.
 
 | | Numbers | Your check |
 |---|---|---|
-| First round: in the pull requests | 1 to 8, 11, 14, 15, 20, 24, 31, 34 | Steps 1 to 8 [below](#what-you-checked-the-first-round) passed on 23 December |
-| Second round: on your V3 and in the new test app, not on GitHub yet | 9, 10, 12, 13, 16 to 19, 21 to 23, 25 to 30, 32, 33, 35 | Only how the button feels. You decided that the rest is too small to check by hand |
+| First round, 23 December | 1 to 8, 11, 14, 15, 20, 24, 31, 34 | Steps 1 to 8 [below](#what-you-checked-the-first-round) passed on 23 December |
+| Second round, 24 December | 9, 10, 12, 13, 16 to 19, 21 to 23, 25 to 30, 32, 33, 35 | Only how the button feels. You decided that the rest is too small to check by hand |
 
 **On 24 December you tried the button, and it was worse than before:** leaving Send took 4 seconds instead of 2, and letting go early started a send. The button and its timings are back to how they were. Nothing here has run on a real T114. The fix for 17 has limits, which are listed there.
 
-Each problem is described as it was on 22 December. "Now" says what happens since the fix. The first round is on `meshusf/v2` (radio). In the app, 1 and 4 are in #8, 8 and 15 are in #9, and 20 is in #10. The second round is on `meshusf/more-bug-fixes` (radio). In the app, 22 is on `meshusf/names-with-brackets`, and a part of 17 is on `meshusf/kept-message-times`, which belongs with #8.
+Each problem is described as it was on 22 December. "Now" says what happens since the fix. Everything for the radio is on `meshusf/v2`, in [pull request 1](https://github.com/MeshUSF/MeshUSF-firmware/pull/1). In the app, 1, 4 and a part of 17 are in #8, 8 and 15 are in #9, 20 is in #10, and 22 is in [MeshUSF-client #11](https://github.com/MeshUSF/MeshUSF-client/pull/11).
 
 **How sure I am** is marked on each one:
 
@@ -286,13 +286,23 @@ After the second round, later on 23 December:
 - **App and radio together:** messages kept while the radio was off came out right against the pretend radio, also from a radio with a wrong clock and from one with older firmware.
 - **Stock firmware:** still exactly the same size as before for both boards.
 
+With the Channels screen, on 24 December:
+
+- **Radio, simulator:** all 1,115 checks passed, 94 of them on each board for the new screen, plus the 310 checks of single parts.
+- **Next to the version before it:** the same 1,716 holds, 230 presses in the countdown and 330 random sessions on both, with each board's code. The only differences are the ones intended: rows that moved on Home and in Settings, and "Not sent" now says "Home > Channels".
+- **Do the tests notice?** I put 21 mistakes into the new screen, one at a time. The tests noticed all of them.
+- **Random use:** about 59,000 more random presses and messages with each board's code. No crashes or wrong sends.
+- **A fresh copy from Git** builds for both boards, and the stock firmware is still exactly the same size as before.
+- **App:** 921 tests passed with the new order of the channel list alone, and 1,016 with all our app changes together.
+- **Your V3:** it starts with this version and kept its settings. I pressed nothing on it.
+
 ## Not tested
 
-- **How the second round looks on the V3's screen.** I cannot see it, only what the radio says over the cable.
+- **How the second round and the Channels screen look on the V3's screen.** I cannot see it, only what the radio says over the cable.
 - **The new test app with your V3.** I only checked that the app starts.
 - **A real T114.** Everything about it here is from the simulator or the code.
 - Real messages from other people with the second round: 10, 12, 16 and 33 need them.
-- Anything sent over the air. I sent nothing.
+- Anything sent over the air since the first round. I sent nothing.
 - The app on a phone. Only the Mac app was used.
 - Running on battery alone, and range.
 
@@ -324,6 +334,6 @@ After the second round, later on 23 December:
 
 ## Every screen on your V3 now
 
-![Every V3 screen, second round](bug-report/all-screens-v3-latest.png)
+![Every V3 screen, 24 December](bug-report/all-screens-v3-latest.png)
 
-![Every T114 screen, second round](bug-report/all-screens-t114-latest.png)
+![Every T114 screen, 24 December](bug-report/all-screens-t114-latest.png)
