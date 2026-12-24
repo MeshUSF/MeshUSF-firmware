@@ -1,5 +1,5 @@
-// Which position to use, how it is worded, and when it goes to flash. No MeshCore or Arduino
-// here, so test/location_test.cpp can run it on a computer.
+// Which position to use, how it is worded, when Auto posts it, and when it goes to flash. No
+// MeshCore or Arduino here, so test/location_test.cpp can run it on a computer.
 
 #include "Location.h"
 #include "Config.h"
@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 namespace meshusf {
 
@@ -72,7 +73,9 @@ static void formatCoord(char* buf, int len, double v) {
   snprintf(buf, len, "%s%lu.%05lu", scaled < 0 ? "-" : "", a / 100000UL, a % 100000UL);
 }
 
-void positionText(const Position& p, char* buf, int len) {
+static const char AUTO_ENDING[] = ", auto)";
+
+void positionText(const Position& p, bool automatic, char* buf, int len) {
   char lat[16], lon[16], age[12], from[24];
   formatCoord(lat, sizeof(lat), p.lat);
   formatCoord(lon, sizeof(lon), p.lon);
@@ -81,7 +84,33 @@ void positionText(const Position& p, char* buf, int len) {
   if (p.source == LocSource::SAVED) snprintf(from, sizeof(from), "saved, may be old");
   else if (p.live) snprintf(from, sizeof(from), "%s", name);
   else snprintf(from, sizeof(from), "%s, %s ago", name, age);
-  snprintf(buf, len, "POS %s,%s (%s)", lat, lon, from);
+  snprintf(buf, len, "POS %s,%s (%s%s", lat, lon, from, automatic ? AUTO_ENDING : ")");
+}
+
+bool isAutoPosition(const char* text) {
+  size_t len = strlen(text), ending = strlen(AUTO_ENDING);
+  return strncmp(text, "POS ", 4) == 0 && len > ending && strcmp(text + len - ending, AUTO_ENDING) == 0;
+}
+
+bool AutoTimer::due(uint32_t uptime) const {
+  if (secsLeft(uptime) > 0) return false;
+  return !_failing || uptime - _tried >= AUTO_RETRY_SECS;
+}
+
+uint32_t AutoTimer::secsLeft(uint32_t uptime) const {
+  uint32_t since = uptime - _last;
+  return _wait && since < AUTO_LOCATION_SECS ? AUTO_LOCATION_SECS - since : 0;
+}
+
+void AutoTimer::sent(uint32_t uptime) {
+  _last = uptime;
+  _wait = true;
+  _failing = false;
+}
+
+void AutoTimer::notSent(uint32_t uptime) {
+  _tried = uptime;
+  _failing = true;
 }
 
 // Compared in degrees: a real distance in metres would pull 5 KB of maths code into flash.

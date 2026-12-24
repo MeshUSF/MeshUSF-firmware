@@ -1,5 +1,8 @@
 #include "SerialConsole.h"
 #include "BoardAdapter.h"
+#include "Clock.h"
+#include "Inbox.h"
+#include "MeshUSF.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,7 +11,7 @@
 namespace meshusf {
 
 static constexpr int FILL_MAX = 200;
-static constexpr int PRESS_MAX_MS = 5000;
+static constexpr int PRESS_MAX_MS = 8000;   // longer than any hold there is (RECOVERY_HOLD_MS)
 
 void SerialConsole::loop() {
   flushSome();
@@ -65,13 +68,15 @@ void SerialConsole::handleLine(char* line) {
       startOutput("musf: usage: musf fill <1-%d>\r\n", FILL_MAX);
       return;
     }
-    uint32_t now = _mesh ? _mesh->getRTCClock()->getCurrentTime() : 0;
     uint32_t first = _store.totalAdded() + 1;
     char text[32];
-    for (int k = 0; k < n; k++) {
+    for (int k = 0; k < n; k++) {   // short, and each one different, so rows differ on screen
       snprintf(text, sizeof(text), "message %lu", (unsigned long)(first + k));
-      _store.add(MsgKind::DM, NO_CHANNEL, now, now, "Test", text);   // short, so rows differ on screen
-      if (_added) _added();
+      NewMessage m;
+      m.sender_ts = _mesh->getRTCClock()->getCurrentTime();
+      m.sender = "Test";
+      m.text = text;
+      addToChat(m);
     }
     startOutput("musf: added %d test messages, store %d/%d\r\n", n, _store.count(), MESSAGE_STORE_SIZE);
   } else if (strcmp(arg, "clear") == 0) {
@@ -110,10 +115,11 @@ void SerialConsole::formatDumpLine(int i) {
     snprintf(where, sizeof(where), "%s", m->kind == MsgKind::ROOM ? "ROOM" : "DM");
   }
 
+  uint32_t arrived = _mesh->getRTCClock()->getCurrentTime() - (uptimeSecs() - m->arrived);
   int n = snprintf(_out, OUT_LEN, "musf: #%d %s %s %s \"%s\" sent %lu rx %lu | ",
                    i + 1, m->outgoing ? "mine" : (m->read ? "read" : "new "), where,
                    m->outgoing ? "to" : "from", m->outgoing && !m->sender[0] ? "channel" : m->sender,
-                   (unsigned long)m->sender_ts, (unsigned long)m->recv_ts);
+                   (unsigned long)m->sender_ts, (unsigned long)arrived);
   if (n < 0) n = 0;
   if (n > OUT_LEN - 3) n = OUT_LEN - 3;
 

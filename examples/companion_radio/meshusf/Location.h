@@ -15,8 +15,9 @@
 //
 // A position is posted as "POS <lat>,<lon> (<source>)" with 5 decimals, for example
 // "POS 28.06410,-82.41330 (GPS)" or "(phone, 2h ago)" or "(saved, may be old)", so nobody
-// takes an old position for a live one. It goes through the same send path as the canned codes
-// (so it also shows as yours in Chat and in the app). No extra advert is sent.
+// takes an old position for a live one. Posts made by Auto say that too: "(GPS, auto)". They go
+// through the same send path as the canned codes (so they also show as yours in Chat and in the
+// app). No extra advert is sent.
 
 #include <stdint.h>
 #include "Send.h"
@@ -48,9 +49,9 @@ Position currentPosition();
 // For the screen: "GPS location", "Phone, 2h ago", "Saved, may be old", "No location set"
 void describePosition(const Position& p, char* buf, int len);
 
-// Send the current position on channel_idx. `used` reports which position was sent.
-// Returns SendResult::NO_LOCATION when there is none.
-SendResult sendPosition(int channel_idx, Position& used);
+// Send the current position on channel_idx. `used` reports which position was sent. `automatic`:
+// by Auto, not by hand. Returns SendResult::NO_LOCATION when there is none.
+SendResult sendPosition(int channel_idx, bool automatic, Position& used);
 
 // --- the rules on their own, for test/location_test.cpp ---
 
@@ -68,7 +69,33 @@ Position choosePosition(const Fix& gps, const Fix& phone, bool phone_connected,
                         double saved_lat, double saved_lon, uint32_t uptime);
 
 // The message that goes on air. buf should hold POSITION_TEXT_LEN bytes.
-void positionText(const Position& p, char* buf, int len);
+void positionText(const Position& p, bool automatic, char* buf, int len);
+
+// Was this message posted by Auto? Chat keeps only one row per person for those (Inbox.h).
+bool isAutoPosition(const char* text);
+
+// When Auto posts. The 10 minutes count from the last location that really went out, by Auto or
+// by hand, so turning Auto off and on does not post again. A post that cannot go out (no location
+// yet, no channel) is tried again every few seconds, so it follows as soon as it can.
+class AutoTimer {
+  uint32_t _last = 0;        // when one last went out (uptimeSecs())
+  bool _wait = false;        // false: none went out yet, so nothing to wait for
+  uint32_t _tried = 0;       // when one last could not go out
+  bool _failing = false;
+
+public:
+  // Power-on. The last one may have gone out just before the radio was turned off, so wait the
+  // full 10 minutes. That also gives GPS or the phone time to give a position.
+  void powerOn(uint32_t uptime) { _last = uptime; _wait = true; }
+
+  bool due(uint32_t uptime) const;
+  uint32_t secsLeft(uint32_t uptime) const;   // until the next one; 0 when it is due
+  bool failing() const { return _failing; }   // the last try did not work
+
+  void sent(uint32_t uptime);
+  void notSent(uint32_t uptime);
+  void turnedOff() { _failing = false; }
+};
 
 // Decides when a location from the phone goes to flash. MeshCore writes every one it is given,
 // and the app sends one each time the phone moves and every few minutes when it does not. That

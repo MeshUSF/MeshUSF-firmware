@@ -27,12 +27,15 @@ static const char* name(Gesture g) {
   }
 }
 
-static std::string run(std::vector<std::pair<int, int>> script, bool back = true, int swallow_at = -1) {
+// A level of 2 is a frozen loop: nobody looks at the button for that long, and whatever happens to
+// it in that time goes unseen.
+static std::string run(std::vector<std::pair<int, int>> script, uint32_t back = BACK_HOLD_MS, int swallow_at = -1) {
   Gestures g;
-  g.setBackEnabled(back);
+  g.setBackAfter(back);
   std::string out;
   uint32_t t = 1000;
   for (auto& s : script) {
+    if (s.first == 2) { t += s.second; continue; }
     for (int i = 0; i < s.second; i++, t++) {
       Gesture e = g.update(t, s.first);
       if (e != Gesture::NONE) {
@@ -67,8 +70,13 @@ int main() {
         "DOWN@" + at(P) + " SELECT@" + at(10 + S + 300 + DB) + " ");
   check("hold to 2 s = back, release ignored", run({{0, 10}, {1, (int)B + 500}, {0, 600}}),
         "DOWN@" + at(P) + " BACK@" + at(P + B) + " ");
-  check("no back here: long hold = select", run({{0, 10}, {1, (int)B + 500}, {0, 600}}, false),
+  check("no back here: long hold = select", run({{0, 10}, {1, (int)B + 500}, {0, 600}}, 0),
         "DOWN@" + at(P) + " SELECT@" + at(10 + B + 500 + DB) + " ");
+  const uint32_t L = SEND_BACK_HOLD_MS;
+  check("a row that sends: 3 s = select", run({{0, 10}, {1, 3000}, {0, 600}}, L),
+        "DOWN@" + at(P) + " SELECT@" + at(10 + 3000 + DB) + " ");
+  check("a row that sends: 4.5 s = back", run({{0, 10}, {1, (int)L + 500}, {0, 600}}, L),
+        "DOWN@" + at(P) + " BACK@" + at(P + L) + " ");
   {
     std::vector<std::pair<int, int>> b = {{0, 10}};
     for (int i = 0; i < 6; i++) { b.push_back({1, 3}); b.push_back({0, 3}); }
@@ -76,14 +84,49 @@ int main() {
     b.push_back({0, 600});
     check("bouncy press = one tap", run(b), "DOWN@" + at(46 + DB) + " SHORT@" + at(146 + DB) + " ");
   }
-  check("swallowed wake press", run({{0, 10}, {1, 100}, {0, 600}}, true, (int)P), "DOWN@" + at(P) + " ");
-  check("swallowed long hold", run({{0, 10}, {1, (int)B + 500}, {0, 600}}, true, (int)P), "DOWN@" + at(P) + " ");
+  check("swallowed wake press", run({{0, 10}, {1, 100}, {0, 600}}, B, (int)P), "DOWN@" + at(P) + " ");
+  check("swallowed long hold", run({{0, 10}, {1, (int)B + 500}, {0, 600}}, B, (int)P), "DOWN@" + at(P) + " ");
+
+  // The loop freezes in the middle of a press (2 = nobody looks at the button).
+  check("tap that ends in a 1.5 s freeze", run({{0, 10}, {1, 100}, {2, 1500}, {0, 600}}),
+        "DOWN@" + at(P) + " SHORT@" + at(10 + 100 + 1500 + DB) + " ");
+  check("tap that ends in a 5 s freeze", run({{0, 10}, {1, 100}, {2, 5000}, {0, 600}}),
+        "DOWN@" + at(P) + " SHORT@" + at(10 + 100 + 5000 + DB) + " ");
+  check("hold through a freeze still counts", run({{0, 10}, {1, 600}, {2, 1500}, {1, 700}, {0, 600}}),
+        "DOWN@" + at(P) + " SELECT@" + at(10 + 600 + 1500 + 700 + DB) + " ");
+  check("ready to select, then a freeze", run({{0, 10}, {1, 1200}, {2, 3000}, {0, 600}}),
+        "DOWN@" + at(P) + " SELECT@" + at(10 + 1200 + 3000 + DB) + " ");
+  check("a freeze with nobody pressing", run({{0, 10}, {2, 3000}, {1, 100}, {0, 600}}),
+        "DOWN@" + at(3010 + DB) + " SHORT@" + at(3110 + DB) + " ");
+  check("tap that ends in two freezes in a row", run({{0, 10}, {1, 100}, {2, 1500}, {1, 1}, {2, 1500}, {0, 600}}),
+        "DOWN@" + at(P) + " SHORT@" + at(10 + 100 + 3001 + DB) + " ");
+  check("short hiccups change nothing", run({{0, 10}, {1, 500}, {2, 100}, {1, 500}, {0, 600}}),
+        "DOWN@" + at(P) + " SELECT@" + at(10 + 1100 + DB) + " ");
+  {
+    Gestures g;   // a board that only looks every 300 ms: holds must still work
+    std::string got;
+    for (uint32_t t = 1000; t < 6000; t += 300) {
+      Gesture e = g.update(t, t >= 2000 && t < 3700);
+      if (e != Gesture::NONE) got += std::string(name(e)) + " ";
+    }
+    check("a slow loop is not a freeze", got, "DOWN SELECT ");
+  }
+  {
+    Gestures g;
+    g.update(1000, false);
+    g.update(1005, true);
+    bool coming = g.pressComing();
+    g.update(1005 + DB, true);
+    bool ok = coming && !g.pressComing() && g.busy();
+    if (!ok) fails++;
+    printf("%s press seen before it counts\n", ok ? "PASS" : "FAIL");
+  }
 
   // Hold bar: nothing for the first FILL_BAR_DELAY_MS, then stage 1 toward select,
   // then stage 2 toward back (or full when this screen has no back).
   for (int back = 1; back >= 0; back--) {
     Gestures g;
-    g.setBackEnabled(back);
+    g.setBackAfter(back ? B : 0);
     uint32_t t = 1000;
     for (int i = 0; i < 10; i++) g.update(t++, 0);
     HoldState h100 = {}, hMid1 = {}, hMid2 = {};

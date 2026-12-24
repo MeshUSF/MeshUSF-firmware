@@ -25,15 +25,18 @@ void MessageStore::clear() {
   _count = 0;
 }
 
-void MessageStore::add(MsgKind kind, uint8_t channel_idx, uint32_t sender_ts, uint32_t recv_ts,
-                       const char* sender, const char* text, bool outgoing) {
+void MessageStore::add(MsgKind kind, uint8_t channel_idx, uint32_t sender_ts, uint32_t arrived, const char* sender,
+                       const char* text, bool outgoing, bool quiet, const uint8_t* room_key) {
   StoredMsg& m = _msgs[_next];
   m.sender_ts = sender_ts;
-  m.recv_ts = recv_ts;
+  m.arrived = arrived;
   m.kind = kind;
   m.channel_idx = (kind == MsgKind::CHANNEL) ? channel_idx : NO_CHANNEL;
-  m.read = outgoing;
   m.outgoing = outgoing;
+  m.read = outgoing || quiet;
+  m.fresh = !m.read;
+  if (room_key) memcpy(m.room_key, room_key, ROOM_KEY_LEN);
+  else memset(m.room_key, 0, ROOM_KEY_LEN);
   copyUtf8(m.sender, sizeof(m.sender), sender);
   copyUtf8(m.text, sizeof(m.text), text);
 
@@ -50,6 +53,14 @@ int MessageStore::unreadCount() const {
   return n;
 }
 
+int MessageStore::freshCount() const {
+  int n = 0;
+  for (int i = 0; i < _count; i++) {
+    if (get(i)->fresh) n++;
+  }
+  return n;
+}
+
 const StoredMsg* MessageStore::get(int i) const {
   if (i < 0 || i >= _count) return NULL;
   // _next is one past the newest; step back i+1 slots, wrapping.
@@ -57,9 +68,32 @@ const StoredMsg* MessageStore::get(int i) const {
   return &_msgs[slot];
 }
 
+StoredMsg* MessageStore::at(int i) { return const_cast<StoredMsg*>(get(i)); }
+
 void MessageStore::markRead(int i) {
-  const StoredMsg* m = get(i);
-  if (m) const_cast<StoredMsg*>(m)->read = true;
+  StoredMsg* m = at(i);
+  if (m == NULL) return;
+  m->read = true;
+  m->fresh = false;
+}
+
+void MessageStore::markAllSeen() {
+  for (int i = 0; i < _count; i++) at(i)->fresh = false;
+}
+
+void MessageStore::replace(int i, uint32_t sender_ts, uint32_t arrived, const char* text) {
+  StoredMsg* m = at(i);
+  if (m == NULL) return;
+  m->sender_ts = sender_ts;
+  m->arrived = arrived;
+  copyUtf8(m->text, sizeof(m->text), text);
+}
+
+void MessageStore::remove(int i) {
+  if (i < 0 || i >= _count) return;
+  for (; i > 0; i--) *at(i) = *at(i - 1);   // the newer ones each move down one place
+  _next = (_next - 1 + MESSAGE_STORE_SIZE) % MESSAGE_STORE_SIZE;
+  _count--;
 }
 
 }  // namespace meshusf

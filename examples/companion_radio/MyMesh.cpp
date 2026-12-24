@@ -542,6 +542,9 @@ void MyMesh::onSignedMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uin
   markConnectionActive(from);
   // from.sync_since change needs to be persisted
   dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+#ifdef MESHUSF_UI  // MESHUSF: who wrote it. The listener that queueMessage() calls is not told
+  meshusf::onRoomPoster(sender_prefix);
+#endif
   queueMessage(from, TXT_TYPE_SIGNED_PLAIN, pkt, sender_timestamp, sender_prefix, 4, text);
 }
 

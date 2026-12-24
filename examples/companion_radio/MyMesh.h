@@ -98,6 +98,19 @@ public:
   void queueSentChannelCopy(uint8_t channel_idx, uint32_t timestamp, const char* text);
   // MESHUSF: put a queued copy into the form an older app reads. Returns its new length.
   int sentCopyForOlderApp(uint8_t frame[], int len) const;
+  // MESHUSF: the messages the phone app has not picked up yet, so they can be kept while the
+  // radio is off (meshusf/PhoneQueue.h). 0 is the oldest.
+  int getPhoneQueueLen() const { return offline_queue_len; }
+  const uint8_t* getPhoneQueueFrame(int i, int& len) const { len = offline_queue[i].len; return offline_queue[i].buf; }
+  void restorePhoneQueueFrame(const uint8_t frame[], int len) { addToOfflineQueue(frame, len); }
+  // MESHUSF: write changed contacts to flash now, not a few seconds from now (before turning off).
+  void saveContactsNow() {
+    if (dirty_contacts_expiry == 0) return;
+    saveContacts();
+    dirty_contacts_expiry = 0;
+  }
+  // MESHUSF: something still waits to be sent. One half of hasPendingWork(), for turning off.
+  bool hasOutbound() const { return _mgr->getOutboundTotal() > 0; }
 #endif
 
   const char *getNodeName();

@@ -1,9 +1,18 @@
 #include "Gestures.h"
-#include "Config.h"
 
 namespace meshusf {
 
 Gesture Gestures::update(uint32_t now, bool raw_pressed) {
+  // See frozenMs(). A long gap only counts as one if they are rare: if a board always looked in this
+  // seldom, leaving the gaps out would mean that no hold ever got long enough.
+  uint32_t gap = now - _last_update;
+  _last_update = now;
+  bool late = gap > LOOP_FROZEN_MS;
+  _frozen = late && _on_time >= 3 ? gap : 0;
+  if (!late) _on_time = _on_time < 12 ? _on_time + 1 : 12;
+  else _on_time = _on_time >= 3 ? _on_time - 3 : 0;   // so up to 4 right after each other all count
+  _down_at += _frozen;
+
   // Debounce: accept a new level once the raw pin has held it for DEBOUNCE_MS.
   if (raw_pressed != _raw) {
     _raw = raw_pressed;
@@ -30,7 +39,7 @@ Gesture Gestures::update(uint32_t now, bool raw_pressed) {
         _state = State::IDLE;
         return held >= SELECT_HOLD_MS ? Gesture::SELECT : Gesture::SHORT;
       }
-      if (_back_enabled && held >= BACK_HOLD_MS) {
+      if (_back_after != 0 && held >= _back_after) {
         _state = State::SWALLOW;   // ignore the release that follows
         return Gesture::BACK;
       }
@@ -59,10 +68,10 @@ HoldState Gestures::hold(uint32_t now) const {
     h.fraction = (float)held / (float)SELECT_HOLD_MS;
   } else {
     h.stage = 2;
-    if (!_back_enabled) {
+    if (_back_after <= SELECT_HOLD_MS) {
       h.fraction = 1.0f;
     } else {
-      h.fraction = (float)(held - SELECT_HOLD_MS) / (float)(BACK_HOLD_MS - SELECT_HOLD_MS);
+      h.fraction = (float)(held - SELECT_HOLD_MS) / (float)(_back_after - SELECT_HOLD_MS);
       if (h.fraction > 1.0f) h.fraction = 1.0f;
     }
   }

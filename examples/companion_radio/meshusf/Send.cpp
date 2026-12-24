@@ -1,7 +1,7 @@
 #include "Send.h"
 #include "Config.h"
+#include "Inbox.h"
 #include "MeshUSF.h"
-#include "MessageStore.h"
 #include "../MyMesh.h"
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +32,13 @@ SendResult sendChannelText(int channel_idx, const char* text) {
     snprintf(full, sizeof(full), "%s: %s", g_mesh->getNodeName(), text);
     g_mesh->queueSentChannelCopy((uint8_t)channel_idx, timestamp, full);
   }
-  recordOutgoing(MsgKind::CHANNEL, (uint8_t)channel_idx, timestamp, "", text);   // radio's Chat
+  NewMessage m;   // for the radio's own Chat
+  m.kind = MsgKind::CHANNEL;
+  m.channel_idx = (uint8_t)channel_idx;
+  m.outgoing = true;
+  m.sender_ts = timestamp;
+  m.text = text;
+  addToChat(m);
   return SendResult::SENT;
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 
-// MeshUSF entry points. These are the only MeshUSF functions stock files call, each from
-// a hook marked // MESHUSF and built only when MESHUSF_UI is defined.
+// MeshUSF entry points. The first part is what stock files call, each from a hook marked
+// // MESHUSF and built only when MESHUSF_UI is defined. The second part is for meshusf/ itself.
 
 #ifndef MESHUSF_UI
   #error "meshusf/ is only built by the MeshUSF envs, which define MESHUSF_UI"
@@ -19,9 +19,6 @@ class MultiSerialInterface;
 
 namespace meshusf {
 
-class MessageStore;
-enum class MsgKind : uint8_t;
-
 // Call once in setup(), in place of the stock ui_task.begin() and setListener(&ui_task).
 // Takes over the display and the user button, and puts the MeshUSF listener in MyMesh's
 // listener slot. `display` may be NULL if the display failed to start.
@@ -30,13 +27,20 @@ void begin(MyMesh& mesh, DataStore& files, DisplayDriver* display, MultiSerialIn
 // Call once per main loop pass, in place of ui_task.loop(). Never blocks.
 void loop();
 
-MessageStore& store();
+// Everything is saved, and the radio turns off in a few seconds. From then on the main loop must
+// leave the mesh and the phone alone: what came in now would be lost, or would be written to flash
+// while the screen says "press RST".
+bool allSaved();
 
 // Called from MyMesh's command handler (hooks marked // MESHUSF) after the phone app sends a
 // message through this radio, so it also shows in the radio's Chat as one of yours.
 // `text` is the message without any "name: " prefix; `len` bytes, not NUL-terminated.
 void onPhoneSentChannel(uint8_t channel_idx, uint32_t timestamp, const char* text, int len);
 void onPhoneSentDirect(const char* to_name, bool to_room, uint32_t timestamp, const char* text);
+
+// Called from MyMesh right before it hands over a message from a room: the first 4 bytes of the
+// key of the person who wrote it (StoreListener.cpp).
+void onRoomPoster(const uint8_t* key_prefix);
 
 // Called from MyMesh when the phone app sets this radio's location (CMD_SET_ADVERT_LATLON).
 // Returns true if it should be written to flash now, as stock MeshCore always does; false if it
@@ -47,15 +51,25 @@ bool onPhoneSetLocation(double lat, double lon);
 // MeshCore decides whether to take it (Clock.cpp).
 void onPhoneTime(uint32_t phone_time, uint32_t radio_time);
 
-// MeshUSF-internal: MeshCore still has a message to send or contacts to write to flash.
-bool hasPendingWork();
+// ---------------------------------------------------------------- for meshusf/ itself
 
-// MeshUSF-internal: write what would otherwise be lost. Call right before turning the board off.
-void saveBeforePowerOff();
+struct NewMessage;   // Inbox.h
+struct QueueSaved;   // PhoneQueue.h
 
-// MeshUSF-internal: store one of this node's own messages and refresh the screen
-// (no wake, no "New:"). `to` is the DM/room recipient, or "" for a channel.
-void recordOutgoing(MsgKind kind, uint8_t channel_idx, uint32_t timestamp, const char* to,
-                    const char* text);
+// Every message for Chat goes through here, received or sent: into the store, then to the screen.
+void addToChat(const NewMessage& m);
+
+// This radio's name, and whether that is still the one it was made with ("A1B2C3D4", from its
+// key). Then nobody has set it up in the phone app yet.
+const char* radioName();
+bool radioIsNew();
+
+// For turning off: a message is still going out, or waits to.
+bool stillSending();
+
+// Write everything that would be lost without power: contacts, location, clock, and the messages
+// that wait for the phone. Call before turning the board off or restarting it. It can hold the radio
+// up for a few seconds. Returns what became of the messages.
+QueueSaved saveBeforePowerOff();
 
 }  // namespace meshusf

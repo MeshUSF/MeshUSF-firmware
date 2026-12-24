@@ -1,7 +1,7 @@
 #pragma once
 
-// MeshUSF listener: sits in MyMesh's single listener slot, records received text messages
-// into the MessageStore, then tells the MeshUSF UI.
+// MeshUSF listener: sits in MyMesh's single listener slot and passes received text messages on
+// to Chat (addToChat() in MeshUSF.h).
 //
 // With MESHUSF_UI on, the MeshUSF UI replaces the stock UITask, so nothing is forwarded to
 // UITask. Events MeshUSF does not use fall through to MeshEventListener's empty defaults,
@@ -13,24 +13,14 @@
 
 #include <helpers/MeshEventListener.h>
 #include <helpers/BaseChatMesh.h>
-#include "MessageStore.h"
 
 namespace meshusf {
 
 class StoreListener : public MeshEventListener {
-public:
-  typedef void (*StoredCallback)();
-
-private:
-  MessageStore& _store;
-  BaseChatMesh* _mesh;
-  StoredCallback _on_stored;
-
-  void stored() { if (_on_stored) _on_stored(); }
+  BaseChatMesh* _mesh = NULL;
 
 public:
-  StoreListener(MessageStore& store) : _store(store), _mesh(NULL), _on_stored(NULL) { }
-  void begin(BaseChatMesh* mesh, StoredCallback on_stored) { _mesh = mesh; _on_stored = on_stored; }
+  void begin(BaseChatMesh* mesh) { _mesh = mesh; }
 
   void onMessageRecv(mesh::Packet* pkt, const ContactInfo& from, uint8_t txt_type,
                      uint32_t sender_timestamp, const char* text) override;

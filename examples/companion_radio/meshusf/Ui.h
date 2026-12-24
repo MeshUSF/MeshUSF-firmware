@@ -6,19 +6,26 @@
 // One controller, one state per screen, fixed memory only.
 //
 // Gestures: tap = next; hold 1 s and let go = select; keep holding to 2 s = back
-// (PLAN.md Addendum 18, replacing double click after the V3 test).
+// (PLAN.md Addendum 18, replacing double click after the V3 test). On a row that sends
+// something, back takes 4 s, so that holding on too long still sends it.
 //
 // Home shows the battery level, and a bolt while plugged in (Battery.h).
 // Send transmits the canned codes (CannedCodes.h) to the default channel (Phase 3).
 // Location posts "POS lat,lon (source)" from GPS, the phone's location, or the saved one (Phase 4).
 // Settings are saved to flash (Settings.h), and Settings > Power off turns the radio off (Phase 5).
+//
+// All text on its way to the display is "screen text", one byte per character (ScreenText.h).
 
 #include <stdint.h>
 #include <helpers/BaseChatMesh.h>
 #include "Config.h"
+#include "Extras.h"
 #include "Gestures.h"
+#include "Inbox.h"
 #include "MessageStore.h"
 #include "CannedCodes.h"
+#include "Location.h"
+#include "PhoneQueue.h"
 #include "Send.h"
 #include "Settings.h"
 #include "Battery.h"
@@ -34,12 +41,15 @@ public:
   void begin(MessageStore* store, BaseChatMesh* mesh, uint32_t ble_pin);
   void loop();
 
-  // Called right after a message is added to the store: incoming = received (wakes the
-  // screen, shows "New:"), otherwise one of this node's own messages (just redraws).
-  void onMessageAdded(bool incoming);
+  // Called right after receive() changed the store: redraws, keeps the reader's place in Chat,
+  // and for a message worth announcing wakes the screen and shows "New: <sender>".
+  void onStoreChanged(const StoreChange& change);
 
   // Nobody is using the button and nothing is about to happen: a good moment for a flash write.
-  bool idle() const { return !_gestures.busy() && _screen != Screen::COUNTDOWN; }
+  // Turning off does its own, and at its own moment: see runShutdown().
+  bool idle() const { return !_gestures.busy() && _screen != Screen::COUNTDOWN && !turningOff(); }
+
+  bool allSaved() const { return turningOff() && _off_step == OffStep::READ; }   // see MeshUSF.h
 
   // One line of text about the screen and settings, for the serial console.
   void describeState(char* buf, int len);
@@ -70,7 +80,6 @@ private:
 
   // Selections
   int _home_sel = 0;
-  uint32_t _chat_seen_added = 0;   // store.totalAdded() when Chat was last opened (Home "N new")
   int _chat_page = 0;        // index of the first message on the current Chat page
   int _chat_sel = 0;         // highlighted row; one past the messages is "Load more"
   int _chat_count = 0;       // messages in the store when Chat last looked
@@ -84,10 +93,11 @@ private:
   int _open_idx = 0;         // store index of the open message (0 = newest)
   int _scroll = 0;           // first visible wrapped line
   bool _wrap_dirty = true;
+  bool _place_on_top = true; // the channel fits next to the sender; if not, it is the first line
   int _line_count = 0;
-  uint8_t _line_start[MAX_LINES];
+  uint16_t _line_start[MAX_LINES];
   uint8_t _line_len[MAX_LINES];
-  char _disp_text[MSG_TEXT_LEN];
+  char _disp_text[READABLE_LEN + 48];   // "Channel: <name>\n" and the message
 
   // Cancel window / result
   Action _action = Action::NONE;
@@ -102,67 +112,100 @@ private:
   char _result_line2[40];
   uint32_t _result_until = 0;
 
+  // Auto location
+  AutoTimer _auto;
+  bool _auto_radio_busy = false;   // that is why the last one did not go out
+
+  // Turning off (POWER_OFF and LOW_BATTERY), see runShutdown(); restarting (RECOVERY), see runRestart()
+  enum class OffStep : uint8_t { SAVE, READ };
+  OffStep _off_step = OffStep::SAVE;
+  uint32_t _off_by = 0;            // do not wait for the radio to finish sending after this
+  uint32_t _radio_busy_at = 0;     // when it last had something to send
+  QueueSaved _queue_saved;         // what became of the phone's messages
+  bool _restart = false;           // asked for: restart once the button is let go,
+  bool _restarting = false;        // and it is
+  uint32_t _step_at = 0;           // when this step began
+
   // Timers (millis)
   uint32_t _boot_at = 0;
   uint32_t _off_at = 0;          // screen turns off at this time
   uint32_t _toast_until = 0;
-  char _toast[40];
+  char _toast[48];
   uint32_t _last_render = 0;
   bool _was_animating = false;
   bool _dirty = true;
   uint32_t _next_status_poll = 0;
   bool _phone_connected = false;
   uint32_t _next_batt_check = 0;
+  uint32_t _low_save_at = 0;     // T114: when to save the phone's messages next, if it is LOW
   Battery _battery;
   bool _plugged = false;
-  uint32_t _shutdown_at = 0;
-  uint32_t _next_auto_location = 0;   // Location > Auto: next send time
 
   // Input
   void handleGesture(Gesture g, uint32_t now);
-  void onShort();
+  void onShort(uint32_t now);
   void onSelect(uint32_t now);
   void onBack(uint32_t now);
-  bool inRecoveryWindow(uint32_t now) const;
-  const char* selectLabel() const;            // what letting go after 1 s does here (NULL: nothing)
-  const char* backLabel(uint32_t now) const;  // what holding to 2 s does here (NULL: no back)
+  bool onSendingRow() const;           // the highlighted row sends something
+  const char* selectLabel() const;     // what letting go after 1 s does here (NULL: nothing)
+  const char* backLabel() const;       // what holding on does here (NULL: no back), and
+  uint32_t backAfter() const;          // how long that takes
+  void leaveSplash(uint32_t now);
   void enterMenu(int home_item);
   void goHome();
-  void keepChatPlace(int before, uint32_t now);   // a message was added while Chat is open
+  void keepChatPlace(int before, const StoreChange& change, uint32_t now);
 
   // Actions
   void startAction(Action a, int arg, bool is_send, uint32_t now);
   void runAction(uint32_t now);
-  void saveAndShow(uint32_t now);
+  void cancelAction(uint32_t now);
+  void saveAndShow(uint32_t now, const char* line2 = "");
   void showResult(const char* title, const char* line1, const char* line2, uint32_t now,
                   uint32_t for_ms = RESULT_SHOW_MS);
   void showNotSent(SendResult r, uint32_t now);
+  void showToast(const char* text, uint32_t now);
+  const char* autoProblem();           // why Auto location cannot post now (NULL: it can)
+  void autoNextText(char* buf, int len);   // "Next one in 7m"
 
   // Timers
   void wakeScreen(uint32_t now, uint32_t on_for_ms);
   uint32_t screenTimeoutMs() const;
   void runTimers(uint32_t now);
+  void runAutoLocation();
+  void checkBattery(uint32_t now);
+  bool turningOff() const { return _screen == Screen::POWER_OFF || _screen == Screen::LOW_BATTERY; }
+  void startShutdown(Screen s, uint32_t max_ms, uint32_t now);
+  void nextOffStep(OffStep step, uint32_t now);
+  void runShutdown(uint32_t now);
+  void runRestart(uint32_t now);
 
   // Drawing
   void render(uint32_t now);
   void drawHeader(DisplayDriver& d, const char* left, const char* right);
+  void drawTopLine(DisplayDriver& d, const char* text);
   void drawRow(DisplayDriver& d, int row, const char* text, bool selected, int row_h = ROW_H);
   void drawList(DisplayDriver& d, int count, int sel, int rows = BODY_ROWS, int row_h = ROW_H);
   void drawFooter(DisplayDriver& d, const char* text);
   void drawBar(DisplayDriver& d, float fraction);
-  void drawHoldOverlay(DisplayDriver& d, const HoldState& h, uint32_t now);
+  void drawHoldOverlay(DisplayDriver& d, const HoldState& h);
   void drawHome(DisplayDriver& d);
   void drawBattery(DisplayDriver& d, int right);
+  void drawLocation(DisplayDriver& d);
   void drawChatList(DisplayDriver& d);
-  void drawChatText(DisplayDriver& d, uint32_t now);
+  void drawChatText(DisplayDriver& d);
   void drawCountdown(DisplayDriver& d, uint32_t now);
+  void drawShutdown(DisplayDriver& d);
   void drawCentered(DisplayDriver& d, const char* big, const char* line1, const char* line2);
-  void wrapOpenMessage(DisplayDriver& d);
+  void layoutOpenMessage(DisplayDriver& d);
 
   // Labels
   void itemLabel(Screen s, int i, char* buf, int len);
+  void chatRowLabel(const StoredMsg& m, char* buf, int len);
+  void writerName(const StoredMsg& m, char* buf, int len);              // "Ana", "Me", "Me > Bob"
+  void placeName(const StoredMsg& m, bool long_form, char* buf, int len);   // "Public" or "Channel: Public"
   int chatItemCount() const;
   int chatRows(int count) const;                // messages on the current Chat page, of `count`
+  bool newestInView() const;                    // Chat is open with the newest message on screen
   int targetChannel();                          // slot that codes go to now, -1 if it is gone
   void targetName(char* buf, int len);          // its name, or "not set"
   void channelName(int idx, char* buf, int len);

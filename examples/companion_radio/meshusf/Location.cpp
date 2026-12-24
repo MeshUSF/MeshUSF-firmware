@@ -70,12 +70,12 @@ Position currentPosition() {
   return choosePosition(g_gps, g_phone, hw::phoneConnected(), lat, lon, uptimeSecs());
 }
 
-SendResult sendPosition(int channel_idx, Position& used) {
+SendResult sendPosition(int channel_idx, bool automatic, Position& used) {
   used = currentPosition();
   if (used.source == LocSource::NONE) return SendResult::NO_LOCATION;
 
   char text[POSITION_TEXT_LEN];
-  positionText(used, text, sizeof(text));
+  positionText(used, automatic, text, sizeof(text));
   return sendChannelText(channel_idx, text);
 }
 

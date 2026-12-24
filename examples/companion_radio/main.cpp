@@ -342,6 +342,9 @@ void setup() {
 // Work that must keep running even while the UI is blocked (e.g. by an e-ink refresh).
 // Called from loop() and from the display busy hook, so both always run the same set.
 static void loopCore() {
+#ifdef MESHUSF_UI  // MESHUSF: all is saved and it is about to turn off, so nothing may come in any more
+  if (meshusf::allSaved()) return;
+#endif
   the_mesh.loop();
   interface_manager.loop();
   sensors.loop();

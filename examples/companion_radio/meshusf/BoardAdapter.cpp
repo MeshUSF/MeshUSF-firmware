@@ -1,5 +1,6 @@
 #include "BoardAdapter.h"
-#include <target.h>                         // board, user_btn (per-variant)
+#include "ScreenText.h"
+#include <target.h>                         // board, user_btn, radio_driver (per-variant)
 #include <helpers/MultiSerialInterface.h>
 #include <helpers/CompanionNodePrefs.h>
 #include <helpers/sensors/LocationProvider.h>
@@ -18,6 +19,14 @@ void begin(DisplayDriver* display, MultiSerialInterface* phone_link) {
 
 DisplayDriver* display() { return g_display; }
 
+void drawnText(const char* screen_text, char* out, int size) {
+#ifdef ST7789   // T114
+  toLatin1Utf8(screen_text, out, size);
+#else
+  toCp437(screen_text, out, size);
+#endif
+}
+
 static uint32_t g_sim_start = 0, g_sim_ms = 0;
 
 void simulatePress(uint32_t ms) {
@@ -35,11 +44,20 @@ bool buttonPressed() {
 
 bool phoneConnected() { return g_phone != NULL && g_phone->isConnected(); }
 
+void finishToPhone() {
+  uint8_t ignored[MAX_FRAME_SIZE + 1];
+  if (g_phone != NULL) g_phone->checkRecvFrame(ignored);   // this also sends what waits
+}
+
 uint16_t battMilliVolts() { return board.getBattMilliVolts(); }
 
 bool externalPower() { return board.isExternalPowered(); }
 
+bool radioSending() { return !radio_driver.isInRecvMode(); }   // or, for a moment, changing over
+
 void powerOff() { board.powerOff(); }
+
+void reboot() { board.reboot(); }
 
 bool hasGps() {
   SensorManager& s = sensors;
