@@ -1,15 +1,15 @@
 # MeshUSF bug report
 
-22 December 2026, updated 23 December. Covers firmware Phases 1 to 5 and the Mac test app (app pull requests [MeshUSF-client #8](https://github.com/MeshUSF/MeshUSF-client/pull/8), [MeshUSF-client #9](https://github.com/MeshUSF/MeshUSF-client/pull/9) and [MeshUSF-client #10](https://github.com/MeshUSF/MeshUSF-client/pull/10) together).
+22 December 2026, updated 24 December. Covers firmware Phases 1 to 5 and the Mac test app (app pull requests [MeshUSF-client #8](https://github.com/MeshUSF/MeshUSF-client/pull/8), [MeshUSF-client #9](https://github.com/MeshUSF/MeshUSF-client/pull/9) and [MeshUSF-client #10](https://github.com/MeshUSF/MeshUSF-client/pull/10) together).
 
-**In short:** testing found 35 problems, and every one now has a fix. The first 15 are in the pull requests, and you checked the 8 serious ones by hand. The other 20 are on your V3 and in the new test app. I tested them there over the cable, and now they wait for your check.
+**In short:** testing found 35 problems, and 34 are fixed. Number 9 is fixed in part, because you want the button to stay as it was. The first 15 are in the pull requests, and you checked the 8 serious ones by hand. The other 20 are on your V3 and in the new test app, tested in the simulator and over the cable.
 
 | | Numbers | Your check |
 |---|---|---|
-| First round: in the pull requests | 1 to 8, 11, 14, 15, 20, 24, 31, 34 | Checklist 1. You said on 23 December that 1 to 8 passed |
-| Second round: on your V3 and in the new test app, not on GitHub yet | 9, 10, 12, 13, 16 to 19, 21 to 23, 25 to 30, 32, 33, 35 | Checklist 2 |
+| First round: in the pull requests | 1 to 8, 11, 14, 15, 20, 24, 31, 34 | Steps 1 to 8 [below](#what-you-checked-the-first-round) passed on 23 December |
+| Second round: on your V3 and in the new test app, not on GitHub yet | 9, 10, 12, 13, 16 to 19, 21 to 23, 25 to 30, 32, 33, 35 | Only how the button feels. You decided that the rest is too small to check by hand |
 
-**Nobody has tried the second round by hand yet, and nothing here has run on a real T114.** The fix for 17 has limits, which are listed there.
+**On 24 December you tried the button, and it was worse than before:** leaving Send took 4 seconds instead of 2, and letting go early started a send. The button and its timings are back to how they were. Nothing here has run on a real T114. The fix for 17 has limits, which are listed there.
 
 Each problem is described as it was on 22 December. "Now" says what happens since the fix. The first round is on `meshusf/v2` (radio). In the app, 1 and 4 are in #8, 8 and 15 are in #9, and 20 is in #10. The second round is on `meshusf/more-bug-fixes` (radio). In the app, 22 is on `meshusf/names-with-brackets`, and a part of 17 is on `meshusf/kept-message-times`, which belongs with #8.
 
@@ -132,11 +132,11 @@ Pictures of the radio come from the simulator. App pictures are the app's real c
 
 ## B. Things people will trip over
 
-**9. Fixed: Holding too long sends nothing.** *(Radio. Simulator.)* A code goes out only if you let go between 1 and 2 seconds. Past 2 seconds the radio goes Home and never says that nothing was sent. An extra tap during the countdown also cancels. We designed it this way, but people under stress may hold longer.
+**9. Fixed in part: Holding too long sends nothing.** *(Radio. Simulator.)* A code goes out only if you let go between 1 and 2 seconds. Past 2 seconds the radio goes Home and never says that nothing was sent. An extra tap during the countdown also cancels. We designed it this way, but people under stress may hold longer.
 
-**Now:** let go any time between 1 and 4 seconds and the code goes out. Only at 4 seconds does the radio go Home, and then it says "Nothing was sent". Location > Send now works the same way. A quick extra tap in the first half second of the countdown no longer cancels it. Any later press does, and so does pressing and holding.
+**Now:** when you hold on and end up on Home, its top line says "Nothing was sent". The button itself works as it always did, because you like it that way: Home after 2 seconds, and any press cancels the countdown. I had first made Home take 4 seconds here, which made leaving Send slow. A better way out of Send belongs in the menu redesign.
 
-![Still holding, then Nothing was sent](bug-report/hold-too-long-fixed.png)
+![Still holding, then Home with Nothing was sent](bug-report/hold-too-long-fixed.png)
 
 **10. Fixed: A team on Auto location drowns out Chat.** *(Radio. Simulator.)* With ten radios on Auto, each screen lights up 54 times an hour, and a real message is pushed out of Chat after 55 minutes. Even one radio alone fills its own Chat in 8.3 hours.
 
@@ -239,7 +239,7 @@ What this cannot do:
 | 23 | **Fixed.** After the clock is corrected, a message that just arrived can say "5d" old. Its age now counts from when it came in, whatever the clock does | Radio | Simulator |
 | 24 | **Fixed.** Line breaks vanish, so words join: "gym" and "Bring" become "gymBring" | Radio | Simulator |
 | 25 | **Fixed.** With a long channel name, an open message shows only "An..." for "Ana Rodriguez" ([before](bug-report/sender-hidden.png)). The person now gets the top line, and the channel the line below ([now](bug-report/sender-hidden-fixed.png)) | Radio, V3 | Simulator |
-| 26 | **Fixed.** "Not sent" and "Cancelled" show for only 1.5 seconds. Both now stay for 4, and "Cancelled" adds "Nothing was sent" ([picture](bug-report/cancelled-fixed.png)) | Radio | Simulator |
+| 26 | **Fixed.** "Not sent" and "Cancelled" show for only 1.5 seconds. "Not sent" now stays for 4. "Cancelled" is as short as before, because you like the timings, but it adds "Nothing was sent" ([picture](bug-report/cancelled-fixed.png)) | Radio | Simulator |
 | 27 | **Fixed.** The "New:" line covers the PIN, or the fifth Chat row, for 2.5 seconds. It is on the top line now ([picture](bug-report/new-line-fixed.png)) | Radio | Simulator |
 | 28 | **Fixed.** Turning Auto location off and on posts again right away, every time. The next one now comes 10 minutes after the last | Radio | Simulator |
 | 29 | **Fixed.** A message the app sends again after reconnecting shows twice in the radio's Chat. It now shows once | Radio | Read |
@@ -275,10 +275,11 @@ After the first round of fixes, on 23 December:
 
 After the second round, later on 23 December:
 
-- **Radio, your V3:** first with a test version that cannot send. All 26 checks passed, with presses on the real button line. Held for 3 seconds, "Help needed" is sent once (that version only counts it); held for 4.4 seconds, it is not. 256 of the longest messages were all kept over Power off. RST at 14 moments while it said "Saving..." never hurt the settings, contacts, channels or the radio's own key. Five minutes of random use did not crash it. Then with the real version: all 15 checks passed, and the app reconnected by itself.
-- **Radio, simulator:** 458 checks passed with the V3's code and 449 with the T114's, plus 310 checks of single parts on their own.
-- **Do the tests notice?** I took 46 pieces of the fixes out again, one at a time. The tests noticed 45, one of them only after I corrected a test that could never fail. The last piece is a spare lock: another one does the same job, so nothing changes without it.
-- **Random use:** 173,173 random presses and messages with each board's code, with restarts, full storage, flat batteries and a phone that comes and goes. No crashes or wrong sends, and no message for the phone was lost or handed over twice.
+- **The button, next to the version you liked** (24 December): the same 1,782 holds, 230 presses in the countdown and 850 random sessions of 40 presses on both, with each board's code. In 50 of those sessions the screen kept going dark: 373 presses and 184 messages woke it. The screens and their times came out the same every time, and so did the bar, checked every 10 ms on every row. The one difference is a message: turning on Auto location with no channel picked now says why it cannot send.
+- **Radio, your V3:** with an app connected over Bluetooth and presses on the real button line, holding went Home after 2 seconds, 10 times out of 10 (24 December). Before that, with a test version that cannot send: 256 of the longest messages were all kept over Power off, RST at 14 moments while it said "Saving..." never hurt the settings, contacts, channels or the radio's own key, and five minutes of random use did not crash it.
+- **Radio, simulator:** 468 checks passed with the V3's code and 459 with the T114's, plus 310 checks of single parts on their own.
+- **Do the tests notice?** I took 43 pieces of the fixes out again and put 3 of the longer times back, one at a time. The tests noticed 45 of these 46. The last piece is a spare lock: another one does the same job, so nothing changes without it.
+- **Random use:** 171,096 random presses and messages with each board's code, with restarts, full storage, flat batteries and a phone that comes and goes. No crashes or wrong sends, and no message for the phone was lost or handed over twice.
 - **The T114's storage:** the real file system code, run on this Mac with 44 mixes of contacts, channels and waiting messages. A full contact list and all channels fitted every time. The one thing that can run out of room is named under 17.
 - **A second opinion:** another Claude, which had not seen my work, went through all of it three times with tests of its own. It found 18 problems that mine had missed, most of them on the T114. Each is fixed or listed here as a limit. The worst two: the T114 never saved waiting messages when its battery ran out, and a radio could still write to its memory while the screen said "press RST".
 - **App:** 929 tests passed with the fix for 22, 950 with the one for 17, and 1,009 with all our app changes together. The same six map tests needed correcting first. The new test app starts on this Mac and shows its first screen.
@@ -287,8 +288,8 @@ After the second round, later on 23 December:
 
 ## Not tested
 
-- **The second round by hand.** I cannot see the V3's screen, only what the radio says over the cable.
-- **The new test app with your V3.** Your older one was still open, so I only checked that the new one starts.
+- **How the second round looks on the V3's screen.** I cannot see it, only what the radio says over the cable.
+- **The new test app with your V3.** I only checked that the app starts.
 - **A real T114.** Everything about it here is from the simulator or the code.
 - Real messages from other people with the second round: 10, 12, 16 and 33 need them.
 - Anything sent over the air. I sent nothing.
@@ -297,9 +298,9 @@ After the second round, later on 23 December:
 
 ---
 
-## Checklist 1: the first round
+## What you checked: the first round
 
-**Done: you said on 23 December that 1 to 8 passed.** Steps 10 and 11 show problems that only the second round fixes.
+**Done: you said on 23 December that 1 to 8 passed.** Steps 10 and 11 show two problems that the second round deals with.
 
 | Step | Do this | You should see | Checks |
 |---|---|---|---|
@@ -312,29 +313,8 @@ After the second round, later on 23 December:
 | 7 | Quit the app and press RST. When Home is back, send "Help needed". Then open the app and connect | It is there, as yours, with the right time | 1, 5 |
 | 8 | Add a channel in the app, pick it on the radio in Settings > Channel, then delete it in the app. Open Send on the radio | "To: not set". Sending says "Not sent". Pick your test channel again afterwards | 2 |
 | 9 | Unplug USB and run on battery. Change Timeout, then Settings > Power off. Wait 10 seconds, press the PRG button, then press RST | PRG does nothing. RST turns it on. The new Timeout was kept | Phase 5 |
-| 10 | On "Help needed", hold for 3 seconds | Home, and nothing was sent. The second round fixes this | 9 |
+| 10 | On "Help needed", hold for 3 seconds | Home, and nothing was sent. The second round adds a line that says so | 9 |
 | 11 | Press RST. As soon as Home appears, hold for 3 seconds | Recovery mode. Press RST to leave. The second round fixes this too | 13 |
-
-## Checklist 2: the second round
-
-Your V3 and the new test app have the second round now. **First pick your test channel in Settings > Channel on the radio:** it says "not set", because the channel it was on has been deleted. These steps send real messages. You can do all of it alone.
-
-| Step | Do this | You should see | Checks |
-|---|---|---|---|
-| 1 | On "Help needed", hold for 3 seconds and let go | The countdown, then "Sent" | 9 |
-| 2 | On "Help needed" again, keep holding until you are back on Home | "Nothing was sent" at the top of Home | 9 |
-| 3 | Start it once more. Press the button when the countdown says 2 | "Cancelled" and "Nothing was sent", long enough to read | 26 |
-| 4 | Quit the app and send "All clear" from the radio. Then choose Settings > Power off | "Saving...", then "press RST" and "Kept for phone: 1", or more if others wrote in the meantime | 17, 32 |
-| 5 | Wait a minute and press RST. When Home is back, open the app and connect | "All clear" is there, as yours, with the time you sent it | 17 |
-| 6 | Press RST. As soon as Home appears, hold for 5 seconds and let go | Chat opens, not recovery mode | 13 |
-| 7 | Press RST. When the shield appears, and not before, press PRG and hold it for 5 seconds. Then let go, hold for 2 seconds, and let go again | Recovery mode, then "Restarting...", and the radio restarts | 13 |
-| 8 | Send "José está aquí 🚨" from the app, and give a message a thumbs up. Open both in Chat on the radio | "José está aquí (siren)" and "Reacted: thumbs up" | 12, 19 |
-| 9 | Open Settings on the radio | Its name on the bottom line | 21 |
-| 10 | With the app connected, turn on Location > Auto | It posts once and then says "Next one in 10m". Home says "Location: Auto on" | 18 |
-| 11 | Turn Auto off and on again | It does not post a second time | 28 |
-| 12 | In the app, try to name the radio "[CERT] Test" | The app says the name cannot have those characters | 22 |
-
-The others need messages from other people, or bad luck. Number 35 is only on the T114.
 
 ## Every screen after the first round
 

@@ -83,9 +83,9 @@ Recorded 2026-12-17.
 18. **Two-stage hold replaces double click and long press** (decided after the V3 test, so fast tapping can never select by accident; 38 and 39 changed how long back and recovery take). Gestures are now:
     - **Tap** (let go before 1 s): next item. Reported the moment the button is released.
     - **Hold 1 s, then let go:** select (`SELECT_HOLD_MS` = 1000). While the bar fills, the bottom line shows just "Open" (or Send, Change, More, Chat) next to it.
-    - **Keep holding to 2 s:** back (`BACK_HOLD_MS` = 2000): Home from any menu, and from an open message. On a row that sends something it takes 4 s (38). At 1 s the bottom label goes away, the bar refills toward back, and the top line says "Keep holding: Home". Fires while still held. Where there is no back (Home), the label stays, inverted, because nothing switches.
+    - **Keep holding to 2 s:** back (`BACK_HOLD_MS` = 2000): Home from any menu, and from an open message. At 1 s the bottom label goes away, the bar refills toward back, and the top line says "Keep holding: Home". Fires while still held. Where there is no back (Home), the label stays, inverted, because nothing switches.
     - On Home and the boot screen there is no back, so holding past 1 s and letting go at any point selects. The exception is the boot screen, where holding for 5 s opens recovery mode (39).
-    - Any press cancels the cancel window, except a quick extra tap right at its start (38).
+    - Any press cancels the cancel window.
     This replaces the original spec's "Long press (about 0.7 s)" and "Double click (about 350 ms)". The user card (Phase 7) must describe tap, hold-and-let-go, and keep-holding.
 
 ### Phase 3 decisions (2026-12-20)
@@ -126,9 +126,11 @@ The PD asked for the 8 serious bugs, number 20, and a battery display. Numbers i
 
 ### The other 20 fixes (2026-12-23)
 
-The PD asked for the rest of [BUG_REPORT.md](BUG_REPORT.md) to be fixed. Numbers in brackets are from there. The choices below were made while fixing, without a hardware test, so any of them can still change after one.
+The PD asked for the rest of [BUG_REPORT.md](BUG_REPORT.md) to be fixed. Numbers in brackets are from there. The choices below were made while fixing. The PD tried the button afterwards (38), and decided that the rest is too small to check by hand: own tests are enough for fixes like these.
 
-38. **Holding on too long still sends** (9 and 26; changes 18). On a row that sends something (the codes, and Location > Send now) back takes 4 s instead of 2 (`SEND_BACK_HOLD_MS`), so letting go at any time from 1 to 4 s sends. Going Home from there says "Nothing was sent". In the countdown, a tap within the first 0.5 s counts as an extra tap and does not cancel (`CANCEL_GRACE_MS`); every later press does, and so does an early one that is held. "Cancelled" and "Not sent" stay up for 4 s and say what did not happen.
+38. **The button and its timings stay as in 18** (PD, 2026-12-24): tap = next; hold 1 s and let go = select; still holding at 2 s = Home, on every screen; any press cancels the countdown, from its first moment; "Sent" and "Cancelled" show for 1.5 s. **Do not change a gesture, a timing or what a press does without asking the PD first,** not even to fix a problem.
+    - What is left of the fix for 9 and 26 is only what the screens say: Home shows "Nothing was sent" after a hold on a row that sends something, and "Cancelled" says what did not happen.
+    - Tried and taken back: 4 s to leave such a row, ignoring a press in the first 0.5 s of the countdown, and 4 s of "Cancelled". Leaving Send felt slow, and letting go early started a send. A better way out of Send belongs in the menu redesign.
 39. **Recovery mode opens only from the boot screen** (13; changes 11 and 18): press while the picture is showing and hold for 5 s (`RECOVERY_HOLD_MS`). Holding on Home never opens it. To leave, hold for 2 s and let go; the radio saves everything ("Restarting...") and restarts, but only while the button is up. That matters on the T114: its bootloader takes a reset with the button down as "update mode". For the same reason the button must not be down yet at power-on or RST, on either board.
 40. **Auto locations get one row per person in Chat** (10). A post by Auto ends in `, auto)`. It replaces that person's last Auto row on the same channel without waking the screen or counting as new. If there was none for 30 minutes (`AUTO_ROW_QUIET_SECS`), it is news again and goes to the top. A location sent by hand is an ordinary message. The phone still gets every post.
 41. **The app's extras are shown in words** (12): reactions, GIFs, pins, shared contacts and locations, replies, and text the app compressed. This is done when drawing; the store keeps the original. Reactions come in quietly: already read, and without waking the screen. The two kinds of reaction code (this app's and MeshCoreOne's) are both known.
