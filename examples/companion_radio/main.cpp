@@ -1,6 +1,9 @@
 #include <Arduino.h>   // needed for PlatformIO
 #include <Mesh.h>
 #include "MyMesh.h"
+#ifdef MESHUSF_UI  // MESHUSF
+  #include "meshusf/MeshUSF.h"
+#endif
 
 #if defined(ENABLE_WIFI_INTERFACE) && defined(ENABLE_ESP_MDNS)
 #define HAS_ESP_MDNS
@@ -322,8 +325,12 @@ void setup() {
 #endif
 
 #ifdef DISPLAY_CLASS
+#ifdef MESHUSF_UI  // MESHUSF: the MeshUSF UI takes the display, button and listener instead of ui_task
+  meshusf::begin(the_mesh, store, disp, &interface_manager);
+#else
   ui_task.begin(disp, &sensors, the_mesh.getNodePrefs(), &interface_manager, &the_mesh, the_mesh.getBLEPin(), FIRMWARE_VERSION, FIRMWARE_BUILD_DATE);
   the_mesh.setListener(&ui_task);
+#endif
 #ifdef EINK_REFRESH_LOOP
   if (disp != NULL) disp->setBusyHook(loopDuringDisplayRefresh);
 #endif
@@ -335,6 +342,9 @@ void setup() {
 // Work that must keep running even while the UI is blocked (e.g. by an e-ink refresh).
 // Called from loop() and from the display busy hook, so both always run the same set.
 static void loopCore() {
+#ifdef MESHUSF_UI  // MESHUSF: all is saved and it is about to turn off, so nothing may come in any more
+  if (meshusf::allSaved()) return;
+#endif
   the_mesh.loop();
   interface_manager.loop();
   sensors.loop();
@@ -355,7 +365,11 @@ static void loopDuringDisplayRefresh() {
 void loop() {
   loopCore();
 #ifdef DISPLAY_CLASS
+#ifdef MESHUSF_UI  // MESHUSF
+  meshusf::loop();
+#else
   ui_task.loop();
+#endif
 #endif
   rtc_clock.tick();
   board.loop();

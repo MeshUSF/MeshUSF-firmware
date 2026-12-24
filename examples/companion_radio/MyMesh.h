@@ -91,6 +91,27 @@ public:
   void begin();
   void startInterface(BaseSerialInterface &serial);
   void setListener(MeshEventListener* listener) { _listener = listener; }
+#ifdef MESHUSF_UI  // MESHUSF: lets MeshUSF stay off Serial while CLI Rescue is using it
+  bool isCLIRescue() const { return _cli_rescue; }
+  // MESHUSF: give the phone app a copy of a channel message this radio sent by itself,
+  // in the same frame format as a received channel message (no new frame types).
+  void queueSentChannelCopy(uint8_t channel_idx, uint32_t timestamp, const char* text);
+  // MESHUSF: put a queued copy into the form an older app reads. Returns its new length.
+  int sentCopyForOlderApp(uint8_t frame[], int len) const;
+  // MESHUSF: the messages the phone app has not picked up yet, so they can be kept while the
+  // radio is off (meshusf/PhoneQueue.h). 0 is the oldest.
+  int getPhoneQueueLen() const { return offline_queue_len; }
+  const uint8_t* getPhoneQueueFrame(int i, int& len) const { len = offline_queue[i].len; return offline_queue[i].buf; }
+  void restorePhoneQueueFrame(const uint8_t frame[], int len) { addToOfflineQueue(frame, len); }
+  // MESHUSF: write changed contacts to flash now, not a few seconds from now (before turning off).
+  void saveContactsNow() {
+    if (dirty_contacts_expiry == 0) return;
+    saveContacts();
+    dirty_contacts_expiry = 0;
+  }
+  // MESHUSF: something still waits to be sent. One half of hasPendingWork(), for turning off.
+  bool hasOutbound() const { return _mgr->getOutboundTotal() > 0; }
+#endif
 
   const char *getNodeName();
   NodePrefs *getNodePrefs();

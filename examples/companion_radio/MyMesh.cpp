@@ -1,4 +1,7 @@
 #include "MyMesh.h"
+#ifdef MESHUSF_UI  // MESHUSF
+  #include "meshusf/MeshUSF.h"
+#endif
 
 #include <Arduino.h> // needed for PlatformIO
 #ifdef ENABLE_WIFI_INTERFACE
@@ -539,6 +542,9 @@ void MyMesh::onSignedMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uin
   markConnectionActive(from);
   // from.sync_since change needs to be persisted
   dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+#ifdef MESHUSF_UI  // MESHUSF: who wrote it. The listener that queueMessage() calls is not told
+  meshusf::onRoomPoster(sender_prefix);
+#endif
   queueMessage(from, TXT_TYPE_SIGNED_PLAIN, pkt, sender_timestamp, sender_prefix, 4, text);
 }
 
@@ -584,6 +590,53 @@ void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packe
     _listener->onQueueSizeChanged(offline_queue_len);
   }
 }
+
+#ifdef MESHUSF_UI  // MESHUSF: copy of a radio-sent channel message for the phone app
+// Same frame as onChannelMessageRecv() above: `text` is the full "<name>: <message>" as sent
+// on air, SNR 0 and path_len 0. The listener is not called: MeshUSF already knows it sent this.
+//
+// V3 frames carry a tag so the MeshUSF client can show the copy as sent from this device:
+// reserved2 (byte 3) bit 7 = "sent by this radio". Stock firmware always sends 0 there, and
+// apps that do not know the flag ignore that byte. Older (v2) frames have no spare byte.
+//
+// The copy is always queued as a V3 frame. Until an app has connected once since power-on,
+// app_target_ver is still 0, and a v2 frame would lose the tag. sentCopyForOlderApp() turns it
+// into a v2 frame if the app that collects it turns out to be an older one.
+#define MESHUSF_FLAG_SENT_BY_THIS_RADIO  0x80
+void MyMesh::queueSentChannelCopy(uint8_t channel_idx, uint32_t timestamp, const char* text) {
+  int i = 0;
+  out_frame[i++] = RESP_CODE_CHANNEL_MSG_RECV_V3;
+  out_frame[i++] = 0; // SNR
+  out_frame[i++] = 0; // reserved1 (read by some apps as flags; bit 0 = path included)
+  out_frame[i++] = MESHUSF_FLAG_SENT_BY_THIS_RADIO; // reserved2: MeshUSF tag
+  out_frame[i++] = channel_idx;
+  out_frame[i++] = 0;   // path_len
+  out_frame[i++] = TXT_TYPE_PLAIN;
+  memcpy(&out_frame[i], &timestamp, 4);
+  i += 4;
+  int tlen = strlen(text);
+  if (i + tlen > MAX_FRAME_SIZE) {
+    tlen = MAX_FRAME_SIZE - i;
+  }
+  memcpy(&out_frame[i], text, tlen);
+  i += tlen;
+  addToOfflineQueue(out_frame, i);
+
+  if (_serial->isConnected()) {
+    uint8_t frame[1];
+    frame[0] = PUSH_CODE_MSG_WAITING; // send push 'tickle'
+    _serial->writeFrame(frame, 1);
+  }
+}
+
+int MyMesh::sentCopyForOlderApp(uint8_t frame[], int len) const {
+  if (app_target_ver >= 3 || len < 4 || frame[0] != RESP_CODE_CHANNEL_MSG_RECV_V3
+      || (frame[3] & MESHUSF_FLAG_SENT_BY_THIS_RADIO) == 0) return len;
+  frame[0] = RESP_CODE_CHANNEL_MSG_RECV;
+  memmove(&frame[1], &frame[4], len - 4);   // drop the SNR and the two reserved bytes
+  return len - 3;
+}
+#endif
 
 void MyMesh::onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint16_t data_type,
                                const uint8_t *data, size_t data_len) {
@@ -1158,6 +1211,11 @@ void MyMesh::handleCmdFrame(size_t len) {
         memcpy(&out_frame[2], &expected_ack, 4);
         memcpy(&out_frame[6], &est_timeout, 4);
         _serial->writeFrame(out_frame, 10);
+#ifdef MESHUSF_UI  // MESHUSF: show DMs sent from the phone app in the radio's Chat too
+        if (txt_type == TXT_TYPE_PLAIN) {
+          meshusf::onPhoneSentDirect(recipient->name, recipient->type == ADV_TYPE_ROOM, msg_timestamp, text);
+        }
+#endif
       }
     } else {
       writeErrFrame(recipient == NULL
@@ -1182,6 +1240,9 @@ void MyMesh::handleCmdFrame(size_t len) {
       bool success = getChannel(channel_idx, channel);
       if (success && sendGroupMessage(msg_timestamp, channel.channel, _prefs.node_name, text, len - i)) {
         writeOKFrame();
+#ifdef MESHUSF_UI  // MESHUSF: show channel messages sent from the phone app in the radio's Chat too
+        meshusf::onPhoneSentChannel(channel_idx, msg_timestamp, text, len - i);
+#endif
       } else {
         writeErrFrame(ERR_CODE_NOT_FOUND); // bad channel_idx
       }
@@ -1264,6 +1325,9 @@ void MyMesh::handleCmdFrame(size_t len) {
     if (lat <= 90 * 1E6 && lat >= -90 * 1E6 && lon <= 180 * 1E6 && lon >= -180 * 1E6) {
       sensors.node_lat = ((double)lat) / 1000000.0;
       sensors.node_lon = ((double)lon) / 1000000.0;
+#ifdef MESHUSF_UI  // MESHUSF: Location keeps its own copy, and says if this is worth a flash write
+      if (meshusf::onPhoneSetLocation(sensors.node_lat, sensors.node_lon))
+#endif
       savePrefs();
       writeOKFrame();
     } else {
@@ -1279,6 +1343,9 @@ void MyMesh::handleCmdFrame(size_t len) {
     uint32_t secs;
     memcpy(&secs, &cmd_frame[1], 4);
     uint32_t curr = getRTCClock()->getCurrentTime();
+#ifdef MESHUSF_UI  // MESHUSF: the saved clock (meshusf/Clock.h) is dropped if it turns out to be wrong
+    meshusf::onPhoneTime(secs, curr);
+#endif
     if (secs >= curr) {
       getRTCClock()->setCurrentTime(secs);
       writeOKFrame();
@@ -1406,6 +1473,9 @@ void MyMesh::handleCmdFrame(size_t len) {
   } else if (cmd_frame[0] == CMD_SYNC_NEXT_MESSAGE) {
     int out_len;
     if ((out_len = getFromOfflineQueue(out_frame)) > 0) {
+#ifdef MESHUSF_UI  // MESHUSF: copies of radio-sent messages wait in the V3 form
+      out_len = sentCopyForOlderApp(out_frame, out_len);
+#endif
       _serial->writeFrame(out_frame, out_len);
       if (_listener) _listener->onQueueSizeChanged(offline_queue_len);
     } else {
