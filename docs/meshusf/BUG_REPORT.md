@@ -51,7 +51,7 @@ Pictures of the radio come from the simulator. App pictures are the app's real c
 - **What people see:** no warning. The only clue is the new name on the Send screen. Auto location gives no clue at all.
 - Plan item 29 says codes will not go somewhere else. That only holds until a new channel is added.
 
-**Now:** the radio knows its channel by the channel's key, not by its place in the list. If that channel is gone, it says "not set" and sends nothing until you pick another one in Settings > Channel.
+**Now:** the radio knows its channel by the channel's key, not by its place in the list. If that channel is gone, it says "not set" and sends nothing until you pick another one in Channels.
 
 | Before | Now |
 |---|---|
@@ -311,7 +311,7 @@ After the second round, later on 23 December:
 | 5 | Send a message of about 150 characters from the app. Open it in the radio's Chat and keep pressing | You can read it to the end | 7 |
 | 6 | Highlight the second message in Chat and hold for just over 1 second. Send a message from the app before you let go | The message you picked opens | 6 |
 | 7 | Quit the app and press RST. When Home is back, send "Help needed". Then open the app and connect | It is there, as yours, with the right time | 1, 5 |
-| 8 | Add a channel in the app, pick it on the radio in Settings > Channel, then delete it in the app. Open Send on the radio | "To: not set". Sending says "Not sent". Pick your test channel again afterwards | 2 |
+| 8 | Add a channel in the app, pick it on the radio in Channels, then delete it in the app. Open Send on the radio | "To: not set". Sending says "Not sent". Pick your test channel again afterwards | 2 |
 | 9 | Unplug USB and run on battery. Change Timeout, then Settings > Power off. Wait 10 seconds, press the PRG button, then press RST | PRG does nothing. RST turns it on. The new Timeout was kept | Phase 5 |
 | 10 | On "Help needed", hold for 3 seconds | Home, and nothing was sent. The second round adds a line that says so | 9 |
 | 11 | Press RST. As soon as Home appears, hold for 3 seconds | Recovery mode. Press RST to leave. The second round fixes this too | 13 |
